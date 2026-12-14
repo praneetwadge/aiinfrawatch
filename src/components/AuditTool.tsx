@@ -35,6 +35,7 @@ const SETUP_OPTIONS: { value: Situation; label: string }[] = [
 ];
 
 interface AuditToolProps {
+  onDiscuss?: (estimate: string) => void;
   listings: GpuListing[];
   // Compact mode: renders a single-row prefilled calculator (GPU + count +
   // hours + savings number) for use inside the /market-data hero stat strip.
@@ -483,7 +484,8 @@ function logEvent(event_name: string, kind?: string, meta?: Record<string, unkno
   } catch { /* never block the UI on telemetry */ }
 }
 
-function ResultSection({ r, family, gpuCount, hours, situation, workload, label, billActualSpend, billProvider, listings, inputMode, isDemoState, compact }: {
+function ResultSection({ r, family, gpuCount, hours, situation, workload, label, billActualSpend, billProvider, listings, inputMode, isDemoState, compact, onDiscuss }: {
+  onDiscuss?: (estimate: string) => void;
   r: ComputedResult; family: GpuFamily; gpuCount: number; hours: number;
   situation: Situation; workload: WorkloadType; label?: string;
   billActualSpend?: number; billProvider?: string; listings?: GpuListing[];
@@ -705,7 +707,7 @@ function ResultSection({ r, family, gpuCount, hours, situation, workload, label,
         {headline}
       </div>
       {!compact && hasGap && currentRatePerHour != null ? (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 1, background: "var(--border)", border: "1px solid var(--border)", borderTop: "none", alignItems: "stretch" }}>
+        <div className="audit-result-breakdown" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 1, background: "var(--border)", border: "1px solid var(--border)", borderTop: "none", alignItems: "stretch" }}>
 
           {/* Left: chart */}
           <div style={{ background: "var(--panel)" }}>
@@ -821,6 +823,16 @@ function ResultSection({ r, family, gpuCount, hours, situation, workload, label,
           </div>
         )
       )}
+      {onDiscuss && !isDemoState && (
+        <button type="button" style={{ ...SANS, padding: "10px 14px", marginTop: 12 }}
+          onClick={() => {
+            const current = currentMonthly == null ? "" : ` Current estimate: ${fmtBigMoney(currentMonthly)}/mo.`;
+            const savingsEstimate = annualSavings == null ? "" : ` Potential savings: ${fmtBigMoney(annualSavings)}/yr.`;
+            onDiscuss(`Audit estimate: ${gpuCount}× ${family}, ${hours} hours/month, ${workloadLabel}.${current} Recommended estimate: ${fmtBigMoney(recommendedMonthly)}/mo.${savingsEstimate}`);
+          }}>
+          Discuss these audit results ↗
+        </button>
+      )}
     </div>
   );
 }
@@ -852,7 +864,7 @@ function buildDemoRow(listings: GpuListing[]): WorkloadRow {
   });
 }
 
-export default function AuditTool({ listings, compact = false }: AuditToolProps) {
+export default function AuditTool({ listings, compact = false, onDiscuss }: AuditToolProps) {
   // ── sessionStorage helpers (all access client-side only; skipped entirely
   // in compact mode — a hero-tile instance must never read or clobber the
   // full-page audit tool's persisted state) ─────────────────────────────────
@@ -1281,6 +1293,7 @@ export default function AuditTool({ listings, compact = false }: AuditToolProps)
                 billProvider={ex!.provider}
                 listings={listings}
                 inputMode="bill"
+                onDiscuss={onDiscuss}
               />
             );
           })()}
@@ -1295,6 +1308,7 @@ export default function AuditTool({ listings, compact = false }: AuditToolProps)
               workload={primarySnapshot.workload}
               listings={listings}
               inputMode="describe"
+              onDiscuss={setupText === DEMO_TEXT ? undefined : onDiscuss}
             />
           )}
 
