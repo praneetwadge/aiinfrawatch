@@ -42,22 +42,19 @@ export default async function Page() {
           </div>
         </section>
         <StudioServices listings={listings}>
-          <details id="market" className={styles.market}>
-            <summary>Explore GPU pricing</summary>
-            <div className={styles.marketBody}>
-              {listings.length ? <>
-                <H100SpreadChart listings={listings} />
-                <GpuSmallMultiples listings={listings} />
-                <details className={styles.explorer}>
-                  <summary>Explore the full provider index</summary>
-                  <ProviderExplorer listings={listings} />
-                </details>
-              </> : <p>Current market listings are temporarily unavailable.</p>}
-              <div className={styles.links}>
-                <Link href="/methodology">Sources &amp; methodology ↗</Link>
-              </div>
+          <div className={styles.marketBody}>
+            {listings.length ? <>
+              <H100SpreadChart listings={listings} />
+              <GpuSmallMultiples listings={listings} />
+              <details className={styles.explorer}>
+                <summary>Explore the full provider index</summary>
+                <ProviderExplorer listings={listings} />
+              </details>
+            </> : <p>Current market listings are temporarily unavailable.</p>}
+            <div className={styles.links}>
+              <Link href="/methodology">Sources &amp; methodology ↗</Link>
             </div>
-          </details>
+          </div>
         </StudioServices>
       </main>
       <footer className={styles.footer}>

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { GpuListing } from "@/lib/market-helpers";
 import { studioInquiryFormId } from "@/lib/studio-inquiry";
 import ComputePlanner, { serviceNames, workstationBudgets, workstationImages } from "./ComputePlanner";
@@ -33,18 +33,6 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
   const [sent, setSent] = useState(false);
   const submitting = useRef(false);
   const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    function openLinkedTool() {
-      const hash = window.location.hash;
-      if (hash !== "#market") return;
-      const disclosure = document.getElementById(hash.slice(1));
-      if (disclosure instanceof HTMLDetailsElement) disclosure.open = true;
-    }
-    openLinkedTool();
-    window.addEventListener("hashchange", openLinkedTool);
-    return () => window.removeEventListener("hashchange", openLinkedTool);
-  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -145,13 +133,12 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
             </ul>
           </section>
         </div>
-        {children}
       </div>
     </div>
 
     <section className={styles.planningSection} aria-label="Workload planner">
       <div className={styles.wrap}>
-        <ComputePlanner listings={listings} />
+        <ComputePlanner listings={listings} market={children} />
       </div>
     </section>
 

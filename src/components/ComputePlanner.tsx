@@ -315,14 +315,15 @@ function BatchWorkload({ training }: { training: boolean }) {
             { name: "Project storage", value: "2 TB NVMe SSD" },
           ] }] : [{ heading: "On-demand cloud GPUs", rows: gpuRateRows }]} />
         {estimate && <p className={styles.note} aria-live="polite">{estimate} per month on {gpu.name}, before storage and transfers.</p>}
-        {local && <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a>}
+        {local ? <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a> :
+          <a className={styles.plannerDiscuss} href="#market">Explore GPU pricing ↗</a>}
       </div>
     </div>
   </>;
 }
 
 function OpenModelWorkload() {
-  const [onsite, setOnsite] = useState(true);
+  const [onsite, setOnsite] = useState(false);
   const [usage, setUsage] = useState<"regular" | "occasional" | "shared">("regular");
   const [parameters, setParameters] = useState(8);
   const [precision, setPrecision] = useState(4);
@@ -331,17 +332,13 @@ function OpenModelWorkload() {
   const tier = target <= 16 ? "Essential" : target <= 32 ? "Performance" : "Studio";
   const suitableGpus = cloudGpus.filter(gpu => gpu.memory >= target);
   const shared = usage === "shared";
-  const local = onsite || (usage === "regular" && target <= 96);
+  const fitsRoutineLocalUse = usage === "regular" && target <= 96;
+  const local = fitsRoutineLocalUse || onsite;
   const sizingTier = shared ? "Studio" : tier;
   const usageLabels = { regular: "Regular use, one short session at a time", occasional: "Occasional tests", shared: "Long documents or concurrent sessions" };
 
   return <>
     <div className={styles.plannerInputs}>
-      <label className={styles.plannerField}>Where can it run?
-        <select value={onsite ? "local" : "cloud"} onChange={event => setOnsite(event.target.value === "local")}>
-          <option value="local">It must stay on-site</option><option value="cloud">Cloud is allowed</option>
-        </select>
-      </label>
       <label className={styles.plannerField}>How will it be used?
         <select value={usage} onChange={event => setUsage(event.target.value as typeof usage)}>
           {Object.entries(usageLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -352,6 +349,10 @@ function OpenModelWorkload() {
           {[8, 14, 32, 70].map(size => <option key={size} value={size}>{size}B parameters</option>)}
         </select>
       </label>
+      {!fitsRoutineLocalUse && <label className={styles.modelFilter}>
+        <input type="checkbox" checked={onsite} onChange={event => setOnsite(event.target.checked)} />
+        It must run on-site
+      </label>}
       <details className={styles.textAudit}>
         <summary>Weight precision · {precision}-bit</summary>
         <div className={styles.plannerExtra}>
@@ -367,7 +368,7 @@ function OpenModelWorkload() {
     <div className={styles.plannerOutput}>
       <Recommendation service={local ? "workstation" : "cloud"}
         title={local ? `${sizingTier} workstation` : "On-demand GPU rental"}
-        choices={`${parameters}B at ${precision}-bit · ${usageLabels[usage]} · ${onsite ? "On-site required" : "Cloud allowed"}`}
+        choices={[`${parameters}B at ${precision}-bit`, usageLabels[usage], onsite && "On-site required"].filter(Boolean).join(" · ")}
         value={local ? workstationBudgets[sizingTier] : undefined}
         unit={local && sizingTier !== "Studio" ? "Upfront budget" : undefined}
         visual={local ? <WorkstationVisual tier={sizingTier} /> :
@@ -385,26 +386,49 @@ function OpenModelWorkload() {
           ...(!local && suitableGpus.length ? [{ heading: "On-demand cloud GPUs", rows: gpuRateRows.filter(row => suitableGpus.some(gpu => gpu.name === row.name)) }] : []),
         ]} />
         {!local && !suitableGpus.length && <p className={styles.note}>This starting memory estimate is above the capacity of the GPUs shown in the rate table.</p>}
-        {local && <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a>}
+        {local ? <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a> :
+          <a className={styles.plannerDiscuss} href="#market">Explore GPU pricing ↗</a>}
       </div>
     </div>
   </>;
 }
 
-export default function ComputePlanner({ listings }: { listings: GpuListing[] }) {
+export default function ComputePlanner({ listings, market }: { listings: GpuListing[]; market: ReactNode }) {
   const [workload, setWorkload] = useState<Workload>("rates");
   const [showAudit, setShowAudit] = useState(false);
+  const [showMarket, setShowMarket] = useState(false);
   const billInput = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
+  const marketPanel = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    function openLinkedAudit() {
-      if (location.hash === "#audit") setShowAudit(true);
+    function openLinkedPanel() {
+      const { hash } = window.location;
+      setShowMarket(hash === "#market");
+      if (hash === "#audit") setShowAudit(true);
+      if (hash === "#market") setShowAudit(false);
     }
-    openLinkedAudit();
-    window.addEventListener("hashchange", openLinkedAudit);
-    return () => window.removeEventListener("hashchange", openLinkedAudit);
+    openLinkedPanel();
+    window.addEventListener("hashchange", openLinkedPanel);
+    return () => window.removeEventListener("hashchange", openLinkedPanel);
   }, []);
+
+  useEffect(() => {
+    if (!showMarket) return;
+    marketPanel.current?.focus({ preventScroll: true });
+    marketPanel.current?.scrollIntoView({ block: "start" });
+  }, [showMarket]);
+
+  function closeMarket() {
+    if (!showMarket) return;
+    setShowMarket(false);
+    if (location.hash === "#market") history.replaceState(history.state, "", "#planner");
+  }
+
+  function openAudit() {
+    closeMarket();
+    setShowAudit(true);
+  }
 
   return (
     <section id="planner" className={styles.computePlanner} aria-labelledby="planner-heading">
@@ -413,13 +437,17 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
         <input type="hidden" form={studioInquiryFormId} name="plannedWorkload" value={showAudit ? "Cloud bill review" : workload === "rates" ? "" : workloadOptions[workload]} />
         <div className={styles.plannerEntry}>
           <label className={styles.plannerField}>Plan a workload
-            <select value={showAudit ? "rates" : workload} onChange={event => { setWorkload(event.target.value as Workload); setShowAudit(false); }}>
+            <select value={showAudit ? "rates" : workload} onChange={event => {
+              closeMarket();
+              setWorkload(event.target.value as Workload);
+              setShowAudit(false);
+            }}>
               {(Object.entries(workloadOptions) as [Workload, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
         </div>
       </div>
-      <fieldset className={styles.plannerState} hidden={showAudit} disabled={showAudit} aria-label="Workload choices and recommendation">
+      <fieldset className={styles.plannerState} hidden={showAudit} disabled={showAudit} aria-label="Workload choices and recommendation" onChange={closeMarket}>
         {workload === "rates" && <DefaultPrices />}
         {(workload === "documents" || workload === "agent") && <HostedWorkload key={workload} agent={workload === "agent"} />}
         {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} />}
@@ -439,7 +467,7 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
         </button>
         <div className={styles.plannerUploadNote}>
           <span>PDF or CSV</span>
-          <button className={styles.textAction} type="button" aria-controls="planner-audit-panel" aria-expanded={showAudit} onClick={() => setShowAudit(true)}>
+          <button className={styles.textAction} type="button" aria-controls="planner-audit-panel" aria-expanded={showAudit} onClick={openAudit}>
             Open bill audit
           </button>
         </div>
@@ -451,9 +479,16 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
             Back to {workload === "rates" ? "cloud pricing" : "your estimate"}
           </button>
         </div>
-        <AuditTool listings={listings} studio studioUploadRef={billInput} onStudioUpload={() => setShowAudit(true)} />
+        <AuditTool listings={listings} studio studioUploadRef={billInput} onStudioUpload={openAudit} />
         <div id="audit-results-portal" />
       </div>
+      {showMarket && <section ref={marketPanel} id="market" className={styles.market} tabIndex={-1} aria-labelledby="market-heading">
+        <div className={styles.plannerHeading}>
+          <h3 id="market-heading">GPU market prices</h3>
+          <a className={styles.textAction} href="#planner">Back to the planner</a>
+        </div>
+        {market}
+      </section>}
     </section>
   );
 }
