@@ -58,7 +58,6 @@ const workloadOptions = {
 };
 type Workload = keyof typeof workloadOptions;
 type BuildTask = Exclude<Workload, "rates">;
-type Discuss = (label: string) => ReactNode;
 
 type WrittenRecommendation = {
   task?: BuildTask;
@@ -188,7 +187,7 @@ function DefaultPrices() {
   );
 }
 
-function HostedWorkload({ agent, discuss, startWith }: { agent: boolean; discuss: Discuss; startWith?: keyof typeof serviceNames }) {
+function HostedWorkload({ agent, startWith }: { agent: boolean; startWith?: keyof typeof serviceNames }) {
   const [route, setRoute] = useState<"tools" | "api" | "local">(startWith === "cloud" ? "api" : startWith === "workstation" ? "local" : "tools");
   const [traffic, setTraffic] = useState(1);
   const [team, setTeam] = useState("small");
@@ -239,7 +238,6 @@ function HostedWorkload({ agent, discuss, startWith }: { agent: boolean; discuss
             { name: "Configure", value: agent ? "Workflow and approval step" : "Search, answers and source links" },
             { name: "Hand off", value: "Test with your team and train the owner" },
           ] }]} />
-          {discuss("Discuss this setup")}
         </div>
       </>}
       {route === "local" && <>
@@ -255,7 +253,6 @@ function HostedWorkload({ agent, discuss, startWith }: { agent: boolean; discuss
             { name: "Performance", value: team === "small" ? "Representative requests" : "Peak concurrent requests" },
             { name: "GPU memory", value: "Size with the chosen model" },
           ] }]} />
-          {discuss("Discuss this build")}
         </div>
       </>}
       {route === "api" && <>
@@ -275,14 +272,13 @@ function HostedWorkload({ agent, discuss, startWith }: { agent: boolean; discuss
             <p className={styles.note}>Example tasks use {input.toLocaleString("en-US")} input and {output.toLocaleString("en-US")} output tokens across all calls. API costs use standard rates. Tool calls, storage and batch discounts can change the bill.</p>
             <label className={styles.modelFilter}><input type="checkbox" checked={openOnly} onChange={event => setOpenOnly(event.target.checked)} /> Open-weight models only</label>
           </details>
-          {discuss("Discuss this plan")}
         </div>
       </>}
     </div>
   </>;
 }
 
-function BatchWorkload({ training, discuss }: { training: boolean; discuss: Discuss }) {
+function BatchWorkload({ training }: { training: boolean }) {
   const [load, setLoad] = useState<"occasional" | "routine" | "burst">(training ? "occasional" : "routine");
   const [deadline, setDeadline] = useState<"session" | "overnight" | "flexible">("overnight");
   const [gpuIndex, setGpuIndex] = useState(0);
@@ -359,14 +355,13 @@ function BatchWorkload({ training, discuss }: { training: boolean; discuss: Disc
             { name: "Project storage", value: "2 TB NVMe SSD" },
           ] }, ...(measuredRate ? [{ heading: "Cloud overflow", rows: [measuredRate] }] : [])] : [{ heading: "On-demand cloud GPUs", rows: rentalRows }]} />
         {estimate && <p className={styles.note}>Storage and transfers are additional.</p>}
-        {!local && <Link className={styles.plannerDiscuss} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
-        {discuss(local ? "Discuss this build" : "Discuss this plan")}
+        {!local && <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
       </div>
     </div>
   </>;
 }
 
-function OpenModelWorkload({ discuss, startOnsite }: { discuss: Discuss; startOnsite: boolean }) {
+function OpenModelWorkload({ startOnsite }: { startOnsite: boolean }) {
   const [onsite, setOnsite] = useState(startOnsite);
   const [usage, setUsage] = useState<"regular" | "occasional" | "shared">("regular");
   const [parameters, setParameters] = useState(8);
@@ -430,16 +425,13 @@ function OpenModelWorkload({ discuss, startOnsite }: { discuss: Discuss; startOn
           ...(!local && suitableGpus.length ? [{ heading: "On-demand cloud GPUs", rows: gpuRateRows.filter(row => suitableGpus.some(gpu => gpu.name === row.name)) }] : []),
         ]} />
         {!local && !suitableGpus.length && <p className={styles.note}>This starting memory estimate is above the capacity of the GPUs shown in the rate table.</p>}
-        {!local && <Link className={styles.plannerDiscuss} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
-        {discuss(local ? "Discuss this build" : "Discuss this plan")}
+        {!local && <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
       </div>
     </div>
   </>;
 }
 
-export default function ComputePlanner({ listings, inquiry, onDiscuss, onCloseInquiry }: {
-  listings: GpuListing[]; inquiry: ReactNode; onDiscuss: () => void; onCloseInquiry: () => void;
-}) {
+export default function ComputePlanner({ listings }: { listings: GpuListing[] }) {
   const [workload, setWorkload] = useState<Workload>("rates");
   const [showAudit, setShowAudit] = useState(false);
   const [description, setDescription] = useState("");
@@ -467,31 +459,16 @@ export default function ComputePlanner({ listings, inquiry, onDiscuss, onCloseIn
   }, [written]);
 
   function openAudit() {
-    onCloseInquiry();
     setShowAudit(true);
   }
 
   function pickTask(task: Workload, service?: keyof typeof serviceNames) {
-    onCloseInquiry();
     setStartWith(service);
     setWritten(null);
     setShowAudit(false);
     setWorkload(task);
   }
 
-  function discussion(label: string, active: boolean) {
-    return inquiry && active ? (
-    <div id="planner-inquiry" className={styles.plannerInquiry}>
-      <div className={styles.plannerHeading}>
-        <h4>{label}</h4>
-        <button type="button" className={styles.textAction} onClick={onCloseInquiry}>Close</button>
-      </div>
-      {inquiry}
-    </div>
-    ) : <button type="button" className={styles.plannerDiscuss} onClick={onDiscuss}>{label} ↗</button>;
-  }
-
-  const discuss: Discuss = label => discussion(label, !written && !showAudit);
   const plannedTask = written ? written.task ?? "rates" : workload;
   const refinableTask = written?.service === "workstation" && (written.task === "renders" || written.task === "training")
     ? undefined : written?.task;
@@ -511,9 +488,9 @@ export default function ComputePlanner({ listings, inquiry, onDiscuss, onCloseIn
       </div>
       <fieldset className={styles.plannerState} hidden={showAudit || !!written} disabled={showAudit || !!written} aria-label="Task choices and recommendation">
         {workload === "rates" && <DefaultPrices />}
-        {(workload === "documents" || workload === "agent") && <HostedWorkload key={`${workload}-${startWith}`} agent={workload === "agent"} startWith={startWith} discuss={discuss} />}
-        {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} discuss={discuss} />}
-        {workload === "model" && <OpenModelWorkload key={startWith} startOnsite={startWith === "workstation"} discuss={discuss} />}
+        {(workload === "documents" || workload === "agent") && <HostedWorkload key={`${workload}-${startWith}`} agent={workload === "agent"} startWith={startWith} />}
+        {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} />}
+        {workload === "model" && <OpenModelWorkload key={startWith} startOnsite={startWith === "workstation"} />}
       </fieldset>
       <div className={styles.plannerProject}>
         <div className={styles.plannerOr}>OR</div>
@@ -522,14 +499,10 @@ export default function ComputePlanner({ listings, inquiry, onDiscuss, onCloseIn
             rows={3} maxLength={1500} value={description} placeholder="For example, draft weekly updates from our project files."
             onChange={event => {
               setDescription(event.target.value);
-              if (written) {
-                setWritten(null);
-                onCloseInquiry();
-              }
+              if (written) setWritten(null);
             }} />
         </label>
         <button type="button" className={styles.action} disabled={!description.trim()} onClick={() => {
-          onCloseInquiry();
           setShowAudit(false);
           setWritten(recommendFromDescription(description.trim()));
         }}>Get a recommendation</button>
@@ -543,24 +516,26 @@ export default function ComputePlanner({ listings, inquiry, onDiscuss, onCloseIn
         </Recommendation> : <div className={styles.plannerRecommendation} aria-live="polite">
           <div><p className={styles.plannerKicker}>Project description</p><h3>{written.title}</h3><p>{written.detail}</p></div>
         </div>}
-        <div className={styles.plannerBody}>
-          {refinableTask && <button type="button" className={styles.plannerDiscuss} onClick={() => {
+        {refinableTask && <div className={styles.plannerBody}>
+          <button type="button" className={styles.plannerResultLink} onClick={() => {
             pickTask(refinableTask, written.service);
             taskSelect.current?.focus();
-          }}>Add details for an estimate ↗</button>}
-          {discussion(written.service === "workstation" ? "Discuss this build" : "Discuss this project", true)}
-        </div>
+          }}>Add details for an estimate ↗</button>
+        </div>}
       </div>}
-      <div className={styles.plannerUpload}>
-        <p>Already paying for cloud?</p>
-        <button ref={uploadButton} type="button" className={styles.plannerUploadButton} onClick={() => billInput.current?.click()}>
-          <FileUp size={18} aria-hidden="true" /> Upload a cloud bill
-        </button>
-        <div className={styles.plannerUploadNote}>
-          <span>PDF or CSV</span>
-          <button className={styles.textAction} type="button" aria-controls="planner-audit-panel" aria-expanded={showAudit} onClick={openAudit}>
-            Open bill audit
+      <div className={styles.plannerUploadOption}>
+        <div className={styles.plannerOr}>OR</div>
+        <div className={styles.plannerUpload}>
+          <p>Already paying for cloud?</p>
+          <button ref={uploadButton} type="button" className={styles.plannerUploadButton} onClick={() => billInput.current?.click()}>
+            <FileUp size={18} aria-hidden="true" /> Upload a cloud bill
           </button>
+          <div className={styles.plannerUploadNote}>
+            <span>PDF or CSV</span>
+            <button className={styles.textAction} type="button" aria-controls="planner-audit-panel" aria-expanded={showAudit} onClick={openAudit}>
+              Open bill audit
+            </button>
+          </div>
         </div>
       </div>
       <div id="planner-audit-panel" className={`${styles.plannerOutput} ${styles.plannerAudit}`} hidden={!showAudit}>

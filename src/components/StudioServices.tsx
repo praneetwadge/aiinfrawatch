@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { GpuListing } from "@/lib/market-helpers";
 import { studioInquiryFormId } from "@/lib/studio-inquiry";
 import ComputePlanner, { serviceNames, workstationBudgets, workstationImages } from "./ComputePlanner";
@@ -33,12 +33,7 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
   const [sent, setSent] = useState(false);
   const submitting = useRef(false);
   const [pending, setPending] = useState(false);
-  const [inlineInquiry, setInlineInquiry] = useState(false);
   const [email, setEmail] = useState("");
-
-  useEffect(() => {
-    if (inlineInquiry) document.getElementById("studio-inquiry-email")?.focus();
-  }, [inlineInquiry]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,20 +77,6 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
       setPending(false);
     }
   }
-
-  const inquiryForm = <>
-    {!sent && <form id={studioInquiryFormId} className={styles.form} onSubmit={submit}>
-      <fieldset disabled={pending}>
-        <label className={styles.field}>Email
-          <input id="studio-inquiry-email" name="email" type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required />
-        </label>
-        <p className={styles.note}>We’ll include your project description and planner choices.</p>
-        <button type="submit" className={styles.action}>{pending ? "Sending…" : "Send inquiry ↗"}</button>
-      </fieldset>
-    </form>}
-    <p role="status">{status}</p>
-    {sent && <button className={styles.textAction} onClick={() => { setSent(false); setStatus(""); }}>Start another inquiry</button>}
-  </>;
 
   return <>
     <section id="workstations" className={styles.services}>
@@ -157,8 +138,7 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
 
     <section className={styles.planningSection} aria-label="Workload planner">
       <div className={styles.wrap}>
-        <ComputePlanner listings={listings} inquiry={inlineInquiry ? inquiryForm : null}
-          onDiscuss={() => setInlineInquiry(true)} onCloseInquiry={() => setInlineInquiry(false)} />
+        <ComputePlanner listings={listings} />
       </div>
     </section>
 
@@ -168,7 +148,19 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
           <h2>Discuss your project.</h2>
           <p className={styles.lead}>Leave your email and we’ll follow up on your plan.</p>
         </div>
-        <div>{inlineInquiry ? <a className={styles.textAction} href="#planner-inquiry">Continue your inquiry in the planner</a> : inquiryForm}</div>
+        <div>
+          {!sent && <form id={studioInquiryFormId} className={styles.form} onSubmit={submit}>
+            <fieldset disabled={pending}>
+              <label className={styles.field}>Email
+                <input name="email" type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required />
+              </label>
+              <p className={styles.note}>We’ll include your project description and planner choices.</p>
+              <button type="submit" className={styles.action}>{pending ? "Sending…" : "Send inquiry ↗"}</button>
+            </fieldset>
+          </form>}
+          <p role="status">{status}</p>
+          {sent && <button className={styles.textAction} onClick={() => { setSent(false); setStatus(""); }}>Start another inquiry</button>}
+        </div>
       </div>
     </section>
   </>;

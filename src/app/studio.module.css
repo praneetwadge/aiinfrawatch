@@ -122,7 +122,8 @@
 .plannerProject .action { margin-top: 8px; }
 .plannerOr { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: #515a4c; font: 500 11px/1.5 var(--font-mono); }
 .plannerOr::before, .plannerOr::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.plannerUpload { margin: 0 var(--planner-padding) 18px; padding: 12px; border: 1px dashed #a4ad9d; border-radius: 6px; background: #edf0e8; }
+.plannerUploadOption { padding: 0 var(--planner-padding) 18px; }
+.plannerUpload { padding: 12px; border: 1px dashed #a4ad9d; border-radius: 6px; background: #edf0e8; }
 .plannerUploadButton {
   display: flex;
   align-items: center;
@@ -175,13 +176,7 @@
 .plannerTable small a { text-decoration: underline; text-underline-offset: 2px; }
 .plannerGroup th { color: #515a4c; letter-spacing: .07em; text-transform: uppercase; font-size: 10px; padding-top: 11px; }
 .plannerBody > .note { margin-top: 10px; }
-.plannerDiscuss { display: inline-block; margin: 12px 12px 0 0; padding: 0; border: 0; background: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 4px; font-size: 13px; font-weight: 600; text-align: left; }
-.plannerInquiry { display: grid; gap: 5px; margin-top: 14px; padding: 12px; border: 1px solid var(--line); background: #f2f2e9; }
-.plannerInquiry .plannerHeading { justify-content: space-between; gap: 4px 12px; }
-.plannerInquiry h4 { font: 600 18px/1.2 var(--font-body); }
-.plannerInquiry .textAction { min-height: 32px; padding-block: 3px; }
-.plannerInquiry .form fieldset { gap: 8px; }
-.plannerInquiry [role="status"]:empty { display: none; }
+.plannerResultLink { display: inline-block; margin-top: 12px; padding: 0; border: 0; background: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 4px; font-size: 13px; font-weight: 600; text-align: left; }
 .plannerSrOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .billUpload { display: grid; gap: 4px; color: #5b574d; }
 .billUpload input { width: 100%; min-width: 0; font-size: 13px; }
@@ -242,7 +237,7 @@
   .plannerHeader h2 { font-size: clamp(27px, 3.4vw, 39px); }
   .plannerInputs { grid-area: 2 / 1; border-top: 1px solid var(--line); }
   .plannerProject { grid-area: 3 / 1; }
-  .plannerUpload { grid-area: 4 / 1; align-self: start; }
+  .plannerUploadOption { grid-area: 4 / 1; align-self: start; }
   .plannerOutput { grid-area: 1 / 2 / 5 / 3; border-top: 0; border-left: 1px solid var(--line); }
 }
 @media (min-width: 900px) {
