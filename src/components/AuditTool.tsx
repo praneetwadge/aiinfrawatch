@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import studioStyles from "@/app/studio.module.css";
 import {
   GpuListing, HYPERSCALERS, fmtMoney, fmtP, getMeta,
 } from "@/lib/market-helpers";
@@ -686,6 +687,36 @@ function ResultSection({ r, family, gpuCount, hours, situation, workload, label,
     color: "#F7F3EA", padding: "10px 12px", fontSize: 13, outline: "none", borderRadius: 3,
   };
 
+  if (onDiscuss) {
+    const baselineLabel = billActualSpend != null ? "Effective rate from bill" : "Estimated provider-category rate";
+    const benchmark = `${floorProviderLabel} · ${recommendation.region} · ${recommendation.pricing_type}`;
+    const hasBenchmark = family !== "other";
+    return (
+      <section className={studioStyles.auditSummary} aria-label="Audit result" aria-live="polite">
+        <h3>{isDemoState ? "Example audit" : "Audit results"}</h3>
+        <p>{gpuCount} × {family === "other" ? "GPU (model unconfirmed)" : family} · {hours} hours/month · {workloadLabel}</p>
+        {hasBenchmark ? <>
+          <dl className={studioStyles.metrics}>
+            <div><dt>{baselineLabel}</dt><dd>{currentRatePerHour == null ? "Unavailable" : `${fmtP(currentRatePerHour)}/hr`}</dd></div>
+            <div><dt>Observed alternative</dt><dd>{fmtP(floorRatePerHour)}/hr</dd></div>
+            <div><dt>Alternative compute</dt><dd>{fmtMoney(recommendedMonthly)}/mo</dd></div>
+          </dl>
+          {sizingSuspect && <p>Confirm the GPU count and hours before using these estimates.</p>}
+          {!sizingSuspect && savings != null && <p>Estimated difference at the same GPU-hours is <strong>{fmtMoney(savings)}/mo</strong> before fees.</p>}
+          <p className={studioStyles.note}>{benchmark}. Check GPU variant, capacity and pricing terms before switching. Rates are per GPU-hour.</p>
+        </> : <p>Confirm the GPU model before comparing rates with other providers.</p>}
+        {isDemoState ?
+          <p className={studioStyles.note}>Sample workload using market listings.</p> :
+          <button type="button" className={studioStyles.textAction} onClick={() => {
+            const baselineContext = currentMonthly == null ? "" : ` ${baselineLabel}: ${fmtBigMoney(currentMonthly)}/mo.`;
+            const alternativeContext = hasBenchmark ? ` Observed alternative: ${fmtBigMoney(recommendedMonthly)}/mo (${benchmark}).` : "";
+            onDiscuss(`Audit: ${gpuCount} × ${family}, ${hours} hours/month, ${workloadLabel}.${baselineContext}${alternativeContext}`);
+          }}>Discuss these audit results ↗</button>
+        }
+      </section>
+    );
+  }
+
   return (
     <div style={{ marginBottom: 2 }}>
       {label && (
@@ -823,16 +854,6 @@ function ResultSection({ r, family, gpuCount, hours, situation, workload, label,
           </div>
         )
       )}
-      {onDiscuss && !isDemoState && (
-        <button type="button" style={{ ...SANS, padding: "10px 14px", marginTop: 12 }}
-          onClick={() => {
-            const current = currentMonthly == null ? "" : ` Current estimate: ${fmtBigMoney(currentMonthly)}/mo.`;
-            const savingsEstimate = annualSavings == null ? "" : ` Potential savings: ${fmtBigMoney(annualSavings)}/yr.`;
-            onDiscuss(`Audit estimate: ${gpuCount}× ${family}, ${hours} hours/month, ${workloadLabel}.${current} Recommended estimate: ${fmtBigMoney(recommendedMonthly)}/mo.${savingsEstimate}`);
-          }}>
-          Discuss these audit results ↗
-        </button>
-      )}
     </div>
   );
 }
@@ -879,13 +900,10 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
   };
   // ─────────────────────────────────────────────────────────────────────────
 
-  // Single-input model: tabs removed from UI. activeTab stays as an internal
-  // enum for the bill-upload code path; setupText is prefilled with a live
-  // demo example so results render on first paint without any interaction.
   const DEMO_TEXT = "8x H100 on AWS, 720 hrs/mo, training";
-  const [activeTab,      setActiveTab]      = useState<InputTab>(() => { const s = ssRead(); return (s?.activeTab as InputTab) ?? "describe"; });
-  const [setupText,      setSetupText]      = useState<string>(() => ssRead()?.setupText ?? DEMO_TEXT);
-  const [billFileName,     setBillFileName]     = useState<string | null>(() => ssRead()?.billFileName ?? null);
+  const [activeTab,      setActiveTab]      = useState<InputTab>("describe");
+  const [setupText,      setSetupText]      = useState(onDiscuss ? "" : DEMO_TEXT);
+  const [billFileName,     setBillFileName]     = useState<string | null>(null);
   const [billFile,         setBillFile]         = useState<File | null>(null); // File not serializable — never persisted
   const [billExtracting,   setBillExtracting]   = useState(false);
   const [billExtractError, setBillExtractError] = useState<string | null>(null);
@@ -893,15 +911,15 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
     family: string; gpuCount: number; hoursPerMonth: number;
     situation: string; workload: string; monthlySpend: number;
     provider: string; confidence: string;
-  } | null>(() => ssRead()?.billExtracted ?? null);
-  const [rows,           setRows]           = useState<WorkloadRow[]>(() => ssRead()?.rows ?? [buildDemoRow(listings)]);
-  const [committed,      setCommitted]      = useState<boolean>(() => ssRead()?.committed ?? true);
+  } | null>(null);
+  const [rows,           setRows]           = useState<WorkloadRow[]>(() => [buildDemoRow(listings)]);
+  const [committed,      setCommitted]      = useState(!onDiscuss);
 
   // userEdited: flips true when the visitor edits the text or uploads a file.
   // While false, the on-screen result is a demo derived from live market data —
   // real numbers, but not user input. Prevents funnel logging on demo state
   // (see ResultSection's isDemoState guard).
-  const [manualTouched,  setManualTouched]  = useState<boolean>(() => ssRead()?.manualTouched ?? false);
+  const [manualTouched,  setManualTouched]  = useState(false);
 
   // Results render into a page-level portal target (#audit-results-portal) so they can sit
   // full-width below the hero instead of being trapped in the narrow input column. Falls back
@@ -914,18 +932,31 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
     setResultsPortalNode(document.getElementById("audit-results-portal"));
   }, [compact]);
 
-  // Persist audit state whenever the fields that matter change. Skipped in
-  // compact mode (see SS_KEY note above).
-  // useRef guards against writing on the very first render (no-op — just read back what we wrote).
-  const mountedRef = useRef(false);
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
-    if (compact) return;
-    if (!mountedRef.current) { mountedRef.current = true; return; }
+    const saved = ssRead();
+    if (saved) {
+      setActiveTab(saved.activeTab ?? "describe");
+      const resetOldSample = onDiscuss && saved.setupText === DEMO_TEXT && !saved.manualTouched && saved.activeTab !== "bill";
+      setSetupText(resetOldSample ? "" : saved.setupText ?? "");
+      setBillFileName(saved.billFileName ?? null);
+      setBillExtracted(saved.billExtracted ?? null);
+      if (saved.rows?.length) setRows(saved.rows);
+      setCommitted(!resetOldSample && !!saved.committed);
+      setManualTouched(!!saved.manualTouched);
+    }
+    setRestored(true);
+    // Restore once after hydration so a saved bill and the initial HTML can coexist.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (compact || !restored) return;
     ssWrite({ activeTab, setupText, billFileName, billExtracted, rows, committed, manualTouched });
-  }, [activeTab, setupText, billFileName, billExtracted, rows, committed, manualTouched, compact]);
+  }, [activeTab, setupText, billFileName, billExtracted, rows, committed, manualTouched, compact, restored]);
 
   const parsed    = useMemo(() => parseStackText(setupText), [setupText]);
   const hasText   = setupText.trim().length > 0;
+  const sample = !!onDiscuss && setupText === DEMO_TEXT && !manualTouched;
   const hasUpload = !!billFileName;
 
   const firstRow = rows[0];
@@ -1162,6 +1193,7 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
             <div>
               <div style={{ position: "relative" as const }}>
                 <textarea
+                  aria-label="Describe your GPU setup"
                   value={setupText}
                   onChange={e => { setSetupText(e.target.value); setManualTouched(true); setActiveTab("describe"); setCommitted(false); }}
                   placeholder="e.g. 8x H100 on AWS, 720 hrs/mo, training"
@@ -1173,11 +1205,6 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
                 />
               </div>
 
-              {/* Explicit run action — gates showGuard/showTextResult via
-                  `committed`. Typing sets committed=false; clicking here sets
-                  it true. The demo text loads with committed=true (from
-                  sessionStorage default), so the worked example still shows
-                  on first paint with no click required. */}
               <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" as const }}>
                 <button
                   type="button"
@@ -1192,7 +1219,15 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
                 >
                   Run Cost Audit →
                 </button>
-                {hasText && !committed && (
+                {onDiscuss && (
+                  <button type="button" className={studioStyles.textAction} onClick={() => {
+                    setSetupText(DEMO_TEXT);
+                    setActiveTab("describe");
+                    setManualTouched(false);
+                    setCommitted(true);
+                  }}>Show a sample audit</button>
+                )}
+                {!onDiscuss && hasText && !committed && (
                   <span style={{ ...SANS, fontSize: 12, color: "var(--text-muted)" }}>
                     Click to see your number
                   </span>
@@ -1258,6 +1293,10 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
         </div>
       )}
 
+      {onDiscuss && committed && activeTab === "describe" && hasText && !showGuard && !primaryResult && (
+        <p role="status">Current comparison rates for this GPU are unavailable.</p>
+      )}
+
       {/* ── Results ── */}
       {showResult && (
         <div id="audit-results" style={{ marginBottom: 16 }}>
@@ -1308,7 +1347,8 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
               workload={primarySnapshot.workload}
               listings={listings}
               inputMode="describe"
-              onDiscuss={setupText === DEMO_TEXT ? undefined : onDiscuss}
+              isDemoState={sample}
+              onDiscuss={onDiscuss}
             />
           )}
 

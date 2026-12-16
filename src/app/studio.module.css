@@ -33,7 +33,7 @@
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-.site h1, .site h2, .service h3 {
+.site h1, .site h2, .workstationCard h3 {
   font-family: var(--font-serif);
   font-weight: 400;
   line-height: 1.08;
@@ -42,7 +42,6 @@
 .site h1 { font-size: clamp(43px, 5.6vw, 80px); margin: 12px 0 18px; }
 .site h1 em { color: var(--accent); }
 .site h2 { font-size: clamp(34px, 4.2vw, 58px); margin: 10px 0 18px; }
-.service h3 { font-size: clamp(29px, 3.1vw, 43px); margin-bottom: 12px; }
 .lead { font-family: var(--font-body); font-size: clamp(19px, 2vw, 25px); line-height: 1.4; margin-bottom: 12px; }
 .action {
   display: inline-flex;
@@ -59,32 +58,37 @@
   width: fit-content;
 }
 .action:hover { background: #313a2d; }
-.heroText .action { margin-top: 22px; }
+.heroText .textAction { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; }
 .hero figure { min-width: 0; }
 .hero img { display: block; width: 100%; height: auto; aspect-ratio: 1.55; object-fit: cover; background: #d6cec0; }
 .hero figcaption { margin-top: 8px; color: #625e53; font: 11px var(--font-mono); }
-.services, .market, .inquiry { padding-block: clamp(36px, 6vw, 74px); }
-.service {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px 50px;
-  padding-block: clamp(22px, 4vw, 42px);
-  border-top: 1px solid var(--line);
-}
-.service:last-child { padding-bottom: 0; }
-.service > div:first-child p { max-width: 34ch; }
-.tool { min-width: 0; border: 1px solid var(--line); background: #fffdf7; padding: clamp(14px, 2.4vw, 25px); }
-.tool h4 { font-size: 16px; font-weight: 600; margin-bottom: 13px; }
-.tool > p, .cloudPick { margin-block: 10px; }
-.audit, .auditResults { min-width: 0; }
+.services, .infrastructure, .inquiry { padding-block: clamp(32px, 5vw, 64px); }
+.intro { max-width: 63ch; margin-bottom: 23px; color: #4d4c40; }
+.workstationGrid { display: grid; gap: 15px; }
+.workstationCard { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line); background: #fffdf7; }
+.workstationCard img { display: block; width: 100%; height: auto; aspect-ratio: 1.6; object-fit: cover; background: #dfd8c9; }
+.workstationBody { display: flex; align-items: flex-start; flex-direction: column; flex: 1; gap: 8px; padding: clamp(15px, 2.4vw, 22px); }
+.workstationCard h3 { font-size: clamp(28px, 3vw, 40px); }
+.workstationBody .textAction { margin-top: auto; }
+.fit { color: #54594b; font-size: 13px; }
+.imageNote { color: #625e53; margin: 9px 0 20px; font-size: 12px; }
+.infrastructure { background: #eeece3; border-block: 1px solid var(--line); }
+.disclosure { min-width: 0; border-top: 1px solid var(--line); }
+.disclosure > summary, .market > summary { cursor: pointer; font-weight: 600; padding-block: 13px; }
+.disclosure > summary { font-size: 17px; }
+.disclosure > summary small { display: inline-block; font-size: 13px; font-weight: 400; color: #555449; margin-left: 10px; }
+.detailBody { background: #fffdf7; padding: clamp(12px, 2vw, 22px); border: 1px solid var(--line); margin-bottom: 12px; }
+.detailBody > p { margin-top: 8px; }
+.ownershipFields, .cloudFields { display: grid; gap: 12px 16px; align-items: end; }
+.rateList { list-style: none; margin-top: 14px; border-top: 1px solid var(--line); }
+.rateList li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.rateList small { display: block; color: #555449; }
 .auditResults:empty { display: none; }
-.auditResults { grid-column: 1 / -1; }
-.collections, .form fieldset { border: 0; min-width: 0; }
-.collections { display: flex; flex-wrap: wrap; gap: 6px; }
-.collections legend { font-size: 13px; margin-bottom: 5px; }
-.collections label { display: inline-flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); cursor: pointer; font-size: 13px; }
-.collections label:has(:checked) { background: #e6e8dc; border-color: #899481; }
-.collections input, .field input[type="range"] { accent-color: var(--accent); }
+.auditSummary { border-top: 1px solid var(--line); padding-top: 12px; }
+.auditSummary h3 { font: 400 24px/1.2 var(--font-serif); margin-bottom: 5px; }
+.auditSummary .note { margin-top: 6px; }
+.form fieldset { border: 0; min-width: 0; }
+.field input[type="range"] { accent-color: var(--accent); }
 .field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
 .field output { font-weight: 400; }
 .field input:not([type="range"]), .field select, .field textarea {
@@ -102,12 +106,11 @@
 .textAction, .links a, .note a { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
 .textAction { border: 0; background: transparent; padding: 8px 0; min-height: 40px; font-size: 13px; font-weight: 600; text-align: left; }
 .note { font-size: 12px; color: #5b574d; }
-.market { background: #eeece3; border-block: 1px solid var(--line); }
-.market .lead, .inquiry .lead, .proof { max-width: 62ch; }
-.proof { margin-bottom: 22px; }
-.explorer { margin-block: 16px; overflow: auto; }
+.market { font-size: 13px; border-top: 1px solid var(--line); }
+.marketBody { display: grid; gap: 16px; min-width: 0; padding-bottom: 10px; }
+.explorer { min-width: 0; overflow-x: auto; }
 .explorer summary { font-weight: 600; cursor: pointer; padding-block: 10px; }
-.market .links { margin-top: 18px; }
+.inquiry .lead { max-width: 38ch; }
 .inquiry .wrap { display: grid; gap: 20px 60px; }
 .form fieldset { display: grid; gap: 14px; }
 .context { padding: 10px 12px; border: 1px solid var(--line); font-size: 13px; }
@@ -116,12 +119,17 @@
 .footer .wrap { padding-block: 22px; }
 @media (min-width: 760px) {
   .wrap { width: min(1200px, calc(100% - 80px)); }
-  .service { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); }
+  .workstationGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .inquiry .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 }
 @media (min-width: 900px) {
   .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 44px; }
 }
-@media (max-width: 680px) {
-  .auditResults :global(.audit-result-breakdown) { grid-template-columns: minmax(0, 1fr) !important; }
+@media (min-width: 560px) {
+  .ownershipFields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .cloudFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .disclosure > summary small { display: block; margin: 3px 0 0 17px; }
+  .header nav { gap: 6px 13px; }
 }

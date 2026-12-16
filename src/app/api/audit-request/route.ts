@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { inquiryOfferings } from "@/lib/studio-inquiry";
 import { supabaseAdmin } from "@/lib/db/supabase";
 
 const legacySchema = z.object({
@@ -14,7 +15,7 @@ const legacySchema = z.object({
 const inquirySchema = z.object({
   source: z.literal("studio-inquiry"),
   email: z.string().trim().max(254).email("Enter a valid email address"),
-  offering: z.enum(["Workstations", "Cloud", "Infrastructure"]),
+  offering: z.enum(inquiryOfferings),
   budget: z.string().trim().max(120),
   workload: z.string().trim().min(1, "Describe your project or workload").max(1500),
   context: z.string().trim().max(1000),
