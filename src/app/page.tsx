@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { getLatestGpuListings } from "@/lib/db/queries";
-import { GpuSmallMultiples, H100SpreadChart, ProviderExplorer } from "@/components/DashboardClient";
 import StudioServices from "@/components/StudioServices";
 import styles from "./studio.module.css";
 
@@ -41,21 +40,7 @@ export default async function Page() {
             </figure>
           </div>
         </section>
-        <StudioServices listings={listings}>
-          <div className={styles.marketBody}>
-            {listings.length ? <>
-              <H100SpreadChart listings={listings} />
-              <GpuSmallMultiples listings={listings} />
-              <details className={styles.explorer}>
-                <summary>Explore the full provider index</summary>
-                <ProviderExplorer listings={listings} />
-              </details>
-            </> : <p>Current market listings are temporarily unavailable.</p>}
-            <div className={styles.links}>
-              <Link href="/methodology">Sources &amp; methodology ↗</Link>
-            </div>
-          </div>
-        </StudioServices>
+        <StudioServices listings={listings} />
       </main>
       <footer className={styles.footer}>
         <div className={styles.wrap}>
