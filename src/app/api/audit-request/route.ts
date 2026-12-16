@@ -15,10 +15,10 @@ const legacySchema = z.object({
 const inquirySchema = z.object({
   source: z.literal("studio-inquiry"),
   email: z.string().trim().max(254).email("Enter a valid email address"),
-  offering: z.enum(inquiryOfferings),
-  budget: z.string().trim().max(120),
+  offering: z.enum(inquiryOfferings).optional(),
+  budget: z.string().trim().max(120).optional(),
   workload: z.string().trim().min(1, "Describe your project or workload").max(1500),
-  context: z.string().trim().max(1000),
+  context: z.string().trim().max(1000).optional(),
 });
 
 const requestSchema = z.union([inquirySchema, legacySchema]);
@@ -91,9 +91,9 @@ export async function POST(request: NextRequest) {
     row = {
       email: data.email,
       monthly_spend: "Not provided",
-      stack: data.offering,
+      stack: data.offering ?? null,
       workload: data.workload,
-      notes: ["Studio inquiry", `Budget: ${data.budget || "Not provided"}`, data.context && `Estimate: ${data.context}`].filter(Boolean).join("\n"),
+      notes: ["Studio inquiry", data.budget && `Budget: ${data.budget}`, data.context && `Estimate: ${data.context}`].filter(Boolean).join("\n"),
       source: "cost-audit",
     };
   } else {

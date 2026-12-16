@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       <h2 style={h}>What we keep</h2>
       <p style={p}>We retain anonymized, aggregated economics from audits — GPU type, effective rate, provider, spend band, and the cheaper alternatives we found — to power our market data. This is not linked to your identity and cannot be traced back to a specific bill.</p>
       <h2 style={h}>Project inquiries</h2>
-      <p style={p}>When you send a project inquiry, we keep your email, selected service, budget, workload and any estimate you attach so we can respond. You can remove an estimate before sending the form.</p>
+      <p style={p}>When you send a project inquiry, we keep your email and the project details you provide so we can respond.</p>
       <h2 style={h}>Contact & referrals</h2>
       <p style={p}>If you give us an email for "Start my move" or "Notify me," we use it only to contact you about that request. Some outbound provider links are referral links; we may earn a commission at no additional cost to you, and our recommendations are ranked by price and reliability regardless of any referral relationship.</p>
     </main>

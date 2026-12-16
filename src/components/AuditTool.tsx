@@ -36,7 +36,7 @@ const SETUP_OPTIONS: { value: Situation; label: string }[] = [
 ];
 
 interface AuditToolProps {
-  onDiscuss?: (estimate: string) => void;
+  studio?: boolean;
   listings: GpuListing[];
   // Compact mode: renders a single-row prefilled calculator (GPU + count +
   // hours + savings number) for use inside the /market-data hero stat strip.
@@ -485,8 +485,8 @@ function logEvent(event_name: string, kind?: string, meta?: Record<string, unkno
   } catch { /* never block the UI on telemetry */ }
 }
 
-function ResultSection({ r, family, gpuCount, hours, situation, workload, label, billActualSpend, billProvider, listings, inputMode, isDemoState, compact, onDiscuss }: {
-  onDiscuss?: (estimate: string) => void;
+function ResultSection({ r, family, gpuCount, hours, situation, workload, label, billActualSpend, billProvider, listings, inputMode, isDemoState, compact, studio }: {
+  studio?: boolean;
   r: ComputedResult; family: GpuFamily; gpuCount: number; hours: number;
   situation: Situation; workload: WorkloadType; label?: string;
   billActualSpend?: number; billProvider?: string; listings?: GpuListing[];
@@ -687,7 +687,7 @@ function ResultSection({ r, family, gpuCount, hours, situation, workload, label,
     color: "#F7F3EA", padding: "10px 12px", fontSize: 13, outline: "none", borderRadius: 3,
   };
 
-  if (onDiscuss) {
+  if (studio) {
     const baselineLabel = billActualSpend != null ? "Effective rate from bill" : "Estimated provider-category rate";
     const benchmark = `${floorProviderLabel} · ${recommendation.region} · ${recommendation.pricing_type}`;
     const hasBenchmark = family !== "other";
@@ -705,14 +705,7 @@ function ResultSection({ r, family, gpuCount, hours, situation, workload, label,
           {!sizingSuspect && savings != null && <p>Estimated difference at the same GPU-hours is <strong>{fmtMoney(savings)}/mo</strong> before fees.</p>}
           <p className={studioStyles.note}>{benchmark}. Check GPU variant, capacity and pricing terms before switching. Rates are per GPU-hour.</p>
         </> : <p>Confirm the GPU model before comparing rates with other providers.</p>}
-        {isDemoState ?
-          <p className={studioStyles.note}>Sample workload using market listings.</p> :
-          <button type="button" className={studioStyles.textAction} onClick={() => {
-            const baselineContext = currentMonthly == null ? "" : ` ${baselineLabel}: ${fmtBigMoney(currentMonthly)}/mo.`;
-            const alternativeContext = hasBenchmark ? ` Observed alternative: ${fmtBigMoney(recommendedMonthly)}/mo (${benchmark}).` : "";
-            onDiscuss(`Audit: ${gpuCount} × ${family}, ${hours} hours/month, ${workloadLabel}.${baselineContext}${alternativeContext}`);
-          }}>Discuss these audit results ↗</button>
-        }
+        {isDemoState && <p className={studioStyles.note}>Sample workload using market listings.</p>}
       </section>
     );
   }
@@ -885,7 +878,7 @@ function buildDemoRow(listings: GpuListing[]): WorkloadRow {
   });
 }
 
-export default function AuditTool({ listings, compact = false, onDiscuss }: AuditToolProps) {
+export default function AuditTool({ listings, compact = false, studio = false }: AuditToolProps) {
   // ── sessionStorage helpers (all access client-side only; skipped entirely
   // in compact mode — a hero-tile instance must never read or clobber the
   // full-page audit tool's persisted state) ─────────────────────────────────
@@ -902,7 +895,7 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
 
   const DEMO_TEXT = "8x H100 on AWS, 720 hrs/mo, training";
   const [activeTab,      setActiveTab]      = useState<InputTab>("describe");
-  const [setupText,      setSetupText]      = useState(onDiscuss ? "" : DEMO_TEXT);
+  const [setupText,      setSetupText]      = useState(studio ? "" : DEMO_TEXT);
   const [billFileName,     setBillFileName]     = useState<string | null>(null);
   const [billFile,         setBillFile]         = useState<File | null>(null); // File not serializable — never persisted
   const [billExtracting,   setBillExtracting]   = useState(false);
@@ -913,7 +906,7 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
     provider: string; confidence: string;
   } | null>(null);
   const [rows,           setRows]           = useState<WorkloadRow[]>(() => [buildDemoRow(listings)]);
-  const [committed,      setCommitted]      = useState(!onDiscuss);
+  const [committed,      setCommitted]      = useState(!studio);
 
   // userEdited: flips true when the visitor edits the text or uploads a file.
   // While false, the on-screen result is a demo derived from live market data —
@@ -937,10 +930,11 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
     const saved = ssRead();
     if (saved) {
       setActiveTab(saved.activeTab ?? "describe");
-      const resetOldSample = onDiscuss && saved.setupText === DEMO_TEXT && !saved.manualTouched && saved.activeTab !== "bill";
+      const resetOldSample = studio && saved.setupText === DEMO_TEXT && !saved.manualTouched && saved.activeTab !== "bill";
       setSetupText(resetOldSample ? "" : saved.setupText ?? "");
       setBillFileName(saved.billFileName ?? null);
       setBillExtracted(saved.billExtracted ?? null);
+      if (saved.billFileName && !saved.billExtracted) setBillExtractError("Upload the bill again to finish the audit.");
       if (saved.rows?.length) setRows(saved.rows);
       setCommitted(!resetOldSample && !!saved.committed);
       setManualTouched(!!saved.manualTouched);
@@ -956,7 +950,7 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
 
   const parsed    = useMemo(() => parseStackText(setupText), [setupText]);
   const hasText   = setupText.trim().length > 0;
-  const sample = !!onDiscuss && setupText === DEMO_TEXT && !manualTouched;
+  const sample = !!studio && setupText === DEMO_TEXT && !manualTouched;
   const hasUpload = !!billFileName;
 
   const firstRow = rows[0];
@@ -1128,16 +1122,96 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
     }
   };
 
+  const textInputs = (
+    <div>
+      <div style={{ position: "relative" as const }}>
+        <textarea
+                  aria-label="Describe your GPU setup"
+                  value={setupText}
+                  onChange={e => { setSetupText(e.target.value); setManualTouched(true); setActiveTab("describe"); setCommitted(false); }}
+                  placeholder="e.g. 8x H100 on AWS, 720 hrs/mo, training"
+                  rows={4}
+                  style={{
+                    ...inputStyle, minHeight: 96, resize: "vertical", lineHeight: 1.55, fontSize: 16,
+                    border: "1px solid var(--border-mid)", background: "var(--panel)",
+                  }}
+        />
+      </div>
+
+      <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" as const }}>
+        <button
+                  type="button"
+                  onClick={() => { setActiveTab("describe"); setCommitted(true); }}
+                  disabled={!hasText}
+                  style={{
+                    ...SANS, fontSize: 13.5, fontWeight: 600, color: "#F7F3EA",
+                    background: hasText ? "#171717" : "var(--border-mid)",
+                    padding: "11px 22px", borderRadius: 3, border: "none",
+                    cursor: hasText ? "pointer" : "not-allowed",
+                  }}
+        >
+                  Run Cost Audit →
+        </button>
+        {studio && (
+                  <button type="button" className={studioStyles.textAction} onClick={() => {
+                    setSetupText(DEMO_TEXT);
+                    setActiveTab("describe");
+                    setManualTouched(false);
+                    setCommitted(true);
+                  }}>Show a sample audit</button>
+        )}
+        {!studio && hasText && !committed && (
+                  <span style={{ ...SANS, fontSize: 12, color: "var(--text-muted)" }}>
+                    Click to see your number
+                  </span>
+        )}
+      </div>
+
+      {!studio && (
+        <div style={{ marginTop: 14, display: "flex", alignItems: "center", flexWrap: "wrap" as const, gap: 8 }}>
+        <label style={{
+                  ...SANS, fontSize: 12.5, color: "var(--blue)", cursor: "pointer",
+                  display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "underline",
+        }}>
+                  <input
+                    type="file"
+                    accept=".csv,.pdf,.xlsx,.xls"
+                    style={{ display: "none" }}
+                    onChange={(e) => handleFileSelect(e.target.files?.[0])}
+                  />
+                  📎 or upload a bill
+        </label>
+      </div>
+      )}
+
+      {/* Parsed terms — confirmation the parser understood the input */}
+      {hasText && parsed.matchedTerms.length > 0 && (
+        <div style={{ marginTop: 12, display: "flex", gap: 5, flexWrap: "wrap" as const, alignItems: "center" }}>
+                  <span style={{ ...MONO, fontSize: 9.5, color: "var(--text-muted)", letterSpacing: "0.08em", textTransform: "uppercase" as const, marginRight: 4 }}>
+                    Parsed
+                  </span>
+                  {parsed.matchedTerms.map(term => (
+                    <span key={term} style={{
+                      ...MONO, fontSize: 10.5, color: "var(--blue)",
+                      background: "rgba(43,108,176,0.08)",
+                      border: "1px solid rgba(43,108,176,0.2)",
+                      padding: "2px 7px", borderRadius: 2,
+                    }}>
+                      {term}
+                    </span>
+                  ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div>
 
       {/* ── Input card ── */}
-      <div style={{ marginBottom: 16 }}>
+      <div style={{ marginBottom: studio ? 0 : 16 }}>
 
-        {/* Single unified input surface — no tabs. Textarea prefilled with a
-            live demo example so results appear on first paint. Inline upload
-            link swaps to a bill-uploaded state that auto-fires extraction. */}
-        <div style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "20px 24px" }}>
+        <div style={studio ? undefined : { background: "var(--panel)", border: "1px solid var(--border)", padding: "20px 24px" }}>
 
           {billFileName ? (
             /* ── Bill uploaded state ── */
@@ -1149,20 +1223,23 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
                   <label style={{ ...SANS, fontSize: 12, color: "var(--blue)", cursor: "pointer", textDecoration: "underline" }}>
                     <input
                       type="file"
-                      accept=".csv,.pdf,.xlsx,.xls"
+                      accept={studio ? ".csv,.pdf" : ".csv,.pdf,.xlsx,.xls"}
+                      disabled={billExtracting}
                       style={{ display: "none" }}
                       onChange={(e) => handleFileSelect(e.target.files?.[0])}
                     />
                     Upload a different bill
                   </label>
                   <button
+                    type="button"
+                    disabled={billExtracting}
                     onClick={() => {
                       setBillFileName(null); setBillFile(null); setBillExtracted(null); setBillExtractError(null);
                       setActiveTab("describe");
                     }}
                     style={{ ...SANS, fontSize: 12, color: "var(--text-muted)", background: "none", border: "none", cursor: "pointer", padding: 0, textDecoration: "underline" }}
                   >
-                    Use text instead
+                    Clear bill
                   </button>
                 </div>
               </div>
@@ -1191,82 +1268,17 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
           ) : (
             /* ── Text input state (default) ── */
             <div>
-              <div style={{ position: "relative" as const }}>
-                <textarea
-                  aria-label="Describe your GPU setup"
-                  value={setupText}
-                  onChange={e => { setSetupText(e.target.value); setManualTouched(true); setActiveTab("describe"); setCommitted(false); }}
-                  placeholder="e.g. 8x H100 on AWS, 720 hrs/mo, training"
-                  rows={4}
-                  style={{
-                    ...inputStyle, minHeight: 96, resize: "vertical", lineHeight: 1.55, fontSize: 16,
-                    border: "1px solid var(--border-mid)", background: "var(--panel)",
-                  }}
-                />
-              </div>
-
-              <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" as const }}>
-                <button
-                  type="button"
-                  onClick={() => { setActiveTab("describe"); setCommitted(true); }}
-                  disabled={!hasText}
-                  style={{
-                    ...SANS, fontSize: 13.5, fontWeight: 600, color: "#F7F3EA",
-                    background: hasText ? "#171717" : "var(--border-mid)",
-                    padding: "11px 22px", borderRadius: 3, border: "none",
-                    cursor: hasText ? "pointer" : "not-allowed",
-                  }}
-                >
-                  Run Cost Audit →
-                </button>
-                {onDiscuss && (
-                  <button type="button" className={studioStyles.textAction} onClick={() => {
-                    setSetupText(DEMO_TEXT);
-                    setActiveTab("describe");
-                    setManualTouched(false);
-                    setCommitted(true);
-                  }}>Show a sample audit</button>
-                )}
-                {!onDiscuss && hasText && !committed && (
-                  <span style={{ ...SANS, fontSize: 12, color: "var(--text-muted)" }}>
-                    Click to see your number
-                  </span>
-                )}
-              </div>
-
-              <div style={{ marginTop: 14, display: "flex", alignItems: "center", flexWrap: "wrap" as const, gap: 8 }}>
-                <label style={{
-                  ...SANS, fontSize: 12.5, color: "var(--blue)", cursor: "pointer",
-                  display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "underline",
-                }}>
-                  <input
-                    type="file"
-                    accept=".csv,.pdf,.xlsx,.xls"
-                    style={{ display: "none" }}
-                    onChange={(e) => handleFileSelect(e.target.files?.[0])}
-                  />
-                  📎 or upload a bill
+              {studio && (
+                <label className={studioStyles.billUpload}>
+                  <input type="file" aria-label="Upload a cloud bill" accept=".csv,.pdf" onChange={event => handleFileSelect(event.target.files?.[0])} />
+                  <small>PDF or CSV</small>
                 </label>
-              </div>
-
-              {/* Parsed terms — confirmation the parser understood the input */}
-              {hasText && parsed.matchedTerms.length > 0 && (
-                <div style={{ marginTop: 12, display: "flex", gap: 5, flexWrap: "wrap" as const, alignItems: "center" }}>
-                  <span style={{ ...MONO, fontSize: 9.5, color: "var(--text-muted)", letterSpacing: "0.08em", textTransform: "uppercase" as const, marginRight: 4 }}>
-                    Parsed
-                  </span>
-                  {parsed.matchedTerms.map(term => (
-                    <span key={term} style={{
-                      ...MONO, fontSize: 10.5, color: "var(--blue)",
-                      background: "rgba(43,108,176,0.08)",
-                      border: "1px solid rgba(43,108,176,0.2)",
-                      padding: "2px 7px", borderRadius: 2,
-                    }}>
-                      {term}
-                    </span>
-                  ))}
-                </div>
               )}
+              {studio ?
+                <details className={studioStyles.textAudit} open={hasText || undefined}>
+                  <summary>Enter your current setup instead</summary>
+                  {textInputs}
+                </details> : textInputs}
             </div>
           )}
         </div>
@@ -1293,7 +1305,7 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
         </div>
       )}
 
-      {onDiscuss && committed && activeTab === "describe" && hasText && !showGuard && !primaryResult && (
+      {studio && committed && activeTab === "describe" && hasText && !showGuard && !primaryResult && (
         <p role="status">Current comparison rates for this GPU are unavailable.</p>
       )}
 
@@ -1332,7 +1344,7 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
                 billProvider={ex!.provider}
                 listings={listings}
                 inputMode="bill"
-                onDiscuss={onDiscuss}
+                studio={studio}
               />
             );
           })()}
@@ -1348,7 +1360,7 @@ export default function AuditTool({ listings, compact = false, onDiscuss }: Audi
               listings={listings}
               inputMode="describe"
               isDemoState={sample}
-              onDiscuss={onDiscuss}
+              studio={studio}
             />
           )}
 

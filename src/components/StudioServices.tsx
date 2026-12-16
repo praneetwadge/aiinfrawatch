@@ -4,28 +4,34 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import AuditTool from "./AuditTool";
 import { getMeta, type GpuListing } from "@/lib/market-helpers";
-import { inquiryOfferings, type InquiryOffering } from "@/lib/studio-inquiry";
 import styles from "@/app/studio.module.css";
 
 const collections = [
   {
-    name: "Essential", image: "/studio-essential.jpg", alt: "Compact graphite workstation concept",
-    detail: "For local AI experiments, image generation and creative work at a single desk.",
-    fit: "Compact build for lighter GPU workloads.",
-    gpu: /\b5060\s*ti\b.*\b16\s*gb\b/i, exampleCost: 1800, exampleRate: 0.45, watts: 250,
+    name: "Essential", image: "/studio-essential.jpg", alt: "Compact graphite workstation",
+    detail: "A compact workstation for one desk.",
+    uses: ["Prototype with smaller local models", "Generate images and run creative plug-ins", "Develop and test GPU workflows"],
+    exampleCost: 1800,
   },
   {
-    name: "Performance", image: "/studio-workstation.jpg", alt: "Graphite tower workstation concept",
-    detail: "For larger local models, 3D rendering and GPU jobs that run for hours.",
-    fit: "More GPU memory and cooling for sustained work.",
-    gpu: /\b5090\b/i, exampleCost: 4500, exampleRate: 1.15, watts: 600,
+    name: "Performance", image: "/studio-workstation.jpg", alt: "Graphite tower workstation",
+    detail: "A tower with room for sustained GPU work.",
+    uses: ["Run larger models locally", "Render 3D scenes and process video", "Fine-tune smaller models or run batch jobs"],
+    exampleCost: 4500,
   },
   {
-    name: "Studio", image: "/studio-shared.jpg", alt: "Tall silver workstation concept",
-    detail: "For large scenes, memory-heavy models and compute shared across a studio or lab.",
-    fit: "Configured around memory, expansion and team access.",
-    gpu: /\brtx\s*pro\s*6000\b/i, exampleCost: 12000, exampleRate: 2.50, watts: 750,
+    name: "Studio", image: "/studio-shared.jpg", alt: "Tall silver workstation",
+    detail: "A configurable system for studios and labs.",
+    uses: ["Work with large scenes or model pipelines", "Run simulation and robotics workloads", "Share GPU capacity across a team"],
+    exampleCost: 12000,
   },
+];
+
+const usagePresets = [
+  { label: "Occasional projects", hours: 20 },
+  { label: "A few days a week", hours: 80 },
+  { label: "Most workdays", hours: 160 },
+  { label: "Always on", hours: 730 },
 ];
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -34,22 +40,18 @@ const hourly = (value: number) => `$${value.toFixed(2)}`;
 
 export default function StudioServices({ listings, children }: { listings: GpuListing[]; children: ReactNode }) {
   const [collectionIndex, setCollectionIndex] = useState(0);
-  const [weeklyHours, setWeeklyHours] = useState(20);
-  const [offering, setOffering] = useState<InquiryOffering | "">("");
-  const [context, setContext] = useState("");
+  const [monthlyRent, setMonthlyRent] = useState("150");
   const [cloudModel, setCloudModel] = useState("");
-  const [cloudWorkload, setCloudWorkload] = useState("");
-  const [cloudHours, setCloudHours] = useState("160");
+  const [cloudHours, setCloudHours] = useState(80);
   const [status, setStatus] = useState("");
   const [sent, setSent] = useState(false);
   const submitting = useRef(false);
   const [pending, setPending] = useState(false);
-  const inquiryHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     function openLinkedTool() {
       const hash = window.location.hash;
-      if (hash !== "#audit" && hash !== "#market") return;
+      if (hash !== "#market") return;
       const disclosure = document.getElementById(hash.slice(1));
       if (disclosure instanceof HTMLDetailsElement) disclosure.open = true;
     }
@@ -61,41 +63,19 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
   const comparable = listings.filter(row => row.gpu_count === 1 && row.pricing_type === "on-demand" &&
     row.availability === "high" && Number.isFinite(row.price_per_hour) && row.price_per_hour > 0);
   const collection = collections[collectionIndex];
-  const observed = comparable.find(row => collection.gpu.test(row.gpu_model));
-  const ownershipCloudRate = observed?.price_per_hour ?? collection.exampleRate;
-  const localThreeYears = collection.exampleCost + collection.watts / 1000 * 0.30 * weeklyHours * 156;
-  const cloudThreeYears = ownershipCloudRate * weeklyHours * 156;
-  const workstationContext = `${collection.name}, ${weeklyHours} h/week. Example upfront ${dollars(collection.exampleCost)}. Three years: ${dollars(localThreeYears)} local vs. ${dollars(cloudThreeYears)} cloud (${observed ? observed.provider + " listing" : "illustrative rate"}).`;
+  const monthlyCost = Number(monthlyRent);
+  const hasMonthlyCost = monthlyRent.trim() !== "" && Number.isFinite(monthlyCost) && monthlyCost >= 0;
+  const cloudThreeYears = monthlyCost * 36;
 
   const models = Array.from(new Set(comparable.map(row => row.gpu_model))).sort();
+  const selectedModel = cloudModel || models.find(model => /\bA10G\b/i.test(model)) || models[0];
   const cloudRates = new Map<string, GpuListing>();
   for (const row of comparable) {
-    if (row.gpu_model !== cloudModel) continue;
+    if (row.gpu_model !== selectedModel) continue;
     const provider = getMeta(row.provider).short;
     if (!cloudRates.has(provider)) cloudRates.set(provider, row);
     if (cloudRates.size === 2) break;
   }
-  const hours = Number(cloudHours);
-  const validHours = cloudHours !== "" && Number.isInteger(hours) && hours >= 1 && hours <= 744;
-  const cloudContext = [
-    cloudWorkload,
-    validHours && Array.from(cloudRates.values()).map(row =>
-      `${getMeta(row.provider).short} (${row.region}): ${dollars(row.price_per_hour * hours)}/mo at ${hourly(row.price_per_hour)}/hr`
-    ).join("; "),
-  ].filter(Boolean).join(". ");
-
-  function discuss(service: InquiryOffering, detail = "") {
-    if (submitting.current) return;
-    setOffering(service);
-    setContext(detail);
-    setStatus("");
-    setSent(false);
-    const heading = inquiryHeading.current;
-    heading?.scrollIntoView({ block: "start" });
-    heading?.focus({ preventScroll: true });
-    if (window.location.hash !== "#inquiry") window.history.pushState(null, "", "#inquiry");
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
@@ -108,15 +88,12 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
       const response = await fetch("/api/audit-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "studio-inquiry", offering, context, email: fields.get("email"),
-          budget: fields.get("budget"), workload: fields.get("workload") }),
+        body: JSON.stringify({ source: "studio-inquiry", email: fields.get("email"), workload: fields.get("workload") }),
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || "Unable to send your inquiry. Please try again.");
       form.reset();
       setSent(true);
-      setContext("");
-      setOffering("");
       setStatus("Inquiry received. We’ll reply by email to discuss your project.");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Unable to send your inquiry. Please try again.");
@@ -138,36 +115,37 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
               <div className={styles.workstationBody}>
                 <h3>{tier.name}</h3>
                 <p>{tier.detail}</p>
-                <p className={styles.fit}>{tier.fit}</p>
-                <button className={styles.textAction} type="button" onClick={() => discuss("Workstations", `${tier.name} workstation`)}>Discuss {tier.name} <span aria-hidden="true">↗</span></button>
+                <ul className={styles.useCases}>{tier.uses.map(use => <li key={use}>{use}</li>)}</ul>
+                <p className={styles.price}><span>Indicative from</span> <strong>{dollars(tier.exampleCost)}</strong></p>
               </div>
             </article>
           ))}
         </div>
-        <p className={styles.imageNote}>Workstation concepts. Final specifications are quoted for your project.</p>
-        <details className={styles.disclosure}>
-          <summary>Compare owning vs. renting</summary>
-          <div className={styles.detailBody}>
+        <p className={styles.imageNote}>Starting prices are planning figures, subject to a confirmed supplier quote.</p>
+        <section className={styles.ownership} aria-labelledby="ownership-heading">
+          <div>
+            <h3 id="ownership-heading">Buy or rent?</h3>
+            <p>Compare a workstation with what you expect to spend renting cloud capacity each month.</p>
+          </div>
+          <div>
             <div className={styles.ownershipFields}>
               <label className={styles.field}>Workstation
                 <select value={collectionIndex} onChange={event => setCollectionIndex(Number(event.target.value))}>
                   {collections.map((tier, index) => <option key={tier.name} value={index}>{tier.name}</option>)}
                 </select>
               </label>
-              <label className={styles.field}>
-                GPU use per week <output>{weeklyHours} hours</output>
-                <input type="range" min="0" max="168" value={weeklyHours} onChange={event => setWeeklyHours(Number(event.target.value))} />
+              <label className={styles.field}>Monthly cloud spend (USD)
+                <input type="number" min="0" step="any" inputMode="decimal" value={monthlyRent} onChange={event => setMonthlyRent(event.target.value)} />
               </label>
             </div>
-            <dl className={styles.metrics} aria-live="polite">
-              <div><dt>Example upfront</dt><dd>{dollars(collection.exampleCost)}</dd></div>
-              <div><dt>Own over 3 years</dt><dd>{dollars(localThreeYears)}</dd></div>
-              <div><dt>Rent over 3 years</dt><dd>{dollars(cloudThreeYears)}</dd></div>
+            <dl className={styles.ownershipTotals} aria-live="polite">
+              <div><dt>Buy upfront</dt><dd>{dollars(collection.exampleCost)}</dd></div>
+              <div><dt>Rent for 3 years</dt><dd>{hasMonthlyCost ? dollars(cloudThreeYears) : "—"}</dd></div>
             </dl>
-            <p className={styles.note}>Example hardware cost and electricity at $0.30/kWh and {collection.watts} W under load. Cloud uses {observed ? `a ${getMeta(observed.provider).short} ${observed.gpu_model} listing` : "an illustrative rate"} at {hourly(ownershipCloudRate)}/hr. Both estimates use the same GPU hours and exclude storage, taxes and maintenance. Actual throughput depends on your workload.</p>
-            <button className={styles.textAction} type="button" onClick={() => discuss("Workstations", workstationContext)}>Discuss this estimate ↗</button>
+            <p>At about {dollars(collection.exampleCost / 36)} a month in rent, you’d spend the purchase price over three years.</p>
+            <p className={styles.note}>The rental amount starts with an example. Compare setups that can handle the same work. The purchase price excludes electricity and maintenance.</p>
           </div>
-        </details>
+        </section>
       </div>
     </section>
 
@@ -175,80 +153,72 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
       <div className={styles.wrap}>
         <h2>Cloud &amp; infrastructure</h2>
         <p className={styles.intro}>We help studios and technical teams choose what to run locally and what to rent. We can size a shared system, shortlist providers or plan a setup that uses both.</p>
-        <details className={styles.disclosure}>
-          <summary>Plan capacity <small>Estimate monthly cloud spend for a new workload.</small></summary>
-          <div className={styles.detailBody}>
+        <div className={styles.cloudComparison}>
+          <section className={styles.detailBody} aria-labelledby="gpu-prices-heading">
+            <h3 id="gpu-prices-heading">Estimate cloud costs</h3>
             {models.length > 0 ? <>
               <div className={styles.cloudFields}>
-                <label className={styles.field}>Workload
-                  <select value={cloudWorkload} onChange={event => setCloudWorkload(event.target.value)}>
-                    <option value="">Select a workload</option>
-                    {["Inference", "Training or fine-tuning", "Rendering", "Development and testing", "Other"].map(workload => <option key={workload}>{workload}</option>)}
-                  </select>
-                </label>
                 <label className={styles.field}>GPU model
-                  <select value={cloudModel} onChange={event => setCloudModel(event.target.value)}>
-                    <option value="">Select a GPU</option>
+                  <select value={selectedModel} onChange={event => setCloudModel(event.target.value)}>
                     {models.map(model => <option key={model}>{model}</option>)}
                   </select>
                 </label>
-                <label className={styles.field}>Billable hours per month
-                  <input type="number" min={1} max={744} step={1} value={cloudHours} onChange={event => setCloudHours(event.target.value)} />
+                <label className={styles.field}>How often will it run?
+                  <select value={cloudHours} onChange={event => setCloudHours(Number(event.target.value))}>
+                    {usagePresets.map(({ label, hours }) => <option key={hours} value={hours}>{label}</option>)}
+                  </select>
                 </label>
               </div>
-              {cloudRates.size > 0 && validHours && (
-                <ul className={styles.rateList} aria-live="polite">
-                  {Array.from(cloudRates, ([provider, row]) => (
-                    <li key={provider}>
-                      <div><strong>{provider}</strong><small>{row.region} · {hourly(row.price_per_hour)}/hr</small></div>
-                      <div><strong>{dollars(row.price_per_hour * hours)}</strong><small>per month</small></div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className={styles.note}>{cloudRates.size > 0 && !validHours ? "Enter 1–744 billable hours to see a monthly estimate." : "Observed on-demand pricing for one GPU. Region and capacity vary by listing. Storage and transfer are extra."}</p>
-            </> : <p>Current GPU rates are temporarily unavailable. Tell us your workload and we can help scope it.</p>}
-            <button className={styles.textAction} type="button" onClick={() => discuss("Cloud", [
-              cloudModel && validHours && `${cloudModel}, one GPU, ${hours} billable hours/month`,
-              cloudContext,
-            ].filter(Boolean).join(". "))}>Discuss capacity ↗</button>
-          </div>
-        </details>
-        <details className={styles.disclosure} id="audit">
-          <summary>Review an existing bill <small>Compare your current spend with observed rates.</small></summary>
-          <div className={styles.detailBody}>
-            <AuditTool listings={listings} onDiscuss={estimate => discuss("Infrastructure", estimate)} />
+              <ul className={styles.rateList} aria-live="polite">
+                {Array.from(cloudRates, ([provider, row]) => (
+                  <li key={provider}>
+                    <div><strong>{provider}</strong><small>{row.region} · {hourly(row.price_per_hour)}/hr</small></div>
+                    <div><strong>{dollars(row.price_per_hour * cloudHours)}</strong><small>per month</small></div>
+                  </li>
+                ))}
+              </ul>
+              <p className={styles.note}>About {cloudHours} hours a month at observed on-demand rates for one GPU. Region and availability vary. Storage and transfer are extra.</p>
+            </> : <p>Current GPU rates are temporarily unavailable.</p>}
+          </section>
+          <section id="audit" className={styles.detailBody} aria-labelledby="bill-heading">
+            <h3 id="bill-heading">Check an existing bill</h3>
+            <p>Upload a cloud bill to compare your effective GPU rate with observed prices.</p>
+            <AuditTool listings={listings} studio />
             <div id="audit-results-portal" className={styles.auditResults} />
-          </div>
-        </details>
+          </section>
+        </div>
         {children}
+      </div>
+    </section>
+
+    <section className={styles.toolSetup} id="ai-tools">
+      <div className={styles.wrap}>
+        <div>
+          <h2>AI tools &amp; agents</h2>
+          <p>Get a working setup for a job you repeat. We choose and configure off-the-shelf tools, connect them to the apps you use and show you how to run the workflow yourself.</p>
+        </div>
+        <ul className={styles.useCases}>
+          <li>Set up a research or writing assistant around your sources and templates.</li>
+          <li>Give your team an AI assistant that can search approved project documents.</li>
+          <li>Configure an agent to draft weekly updates and hand them to you for review.</li>
+        </ul>
       </div>
     </section>
 
     <section className={styles.inquiry} id="inquiry">
       <div className={styles.wrap}>
         <div>
-          <h2 ref={inquiryHeading} tabIndex={-1}>Discuss your project.</h2>
-          <p className={styles.lead}>Tell us what you need to run. We’ll reply by email with a build recommendation, a cloud shortlist or the first savings opportunities worth checking.</p>
+          <h2>Discuss your project.</h2>
+          <p className={styles.lead}>Tell us what you need to run or what you want to automate, and we’ll recommend a setup by email.</p>
         </div>
         <div>
           {!sent && <form className={styles.form} onSubmit={submit}>
             <fieldset disabled={pending}>
               <label className={styles.field}>Email <input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-              <label className={styles.field}>What are you considering?
-                <select required value={offering} onChange={event => { setOffering(event.target.value as InquiryOffering | ""); setContext(""); }}>
-                  <option value="">Choose an option</option>
-                  {inquiryOfferings.map(service => <option key={service} value={service}>{service === "Still deciding" ? "I’m still deciding" : service}</option>)}
-                </select>
+              <label className={styles.field}>Tell us about your project
+                <textarea name="workload" rows={4} maxLength={1500} placeholder="What are you building? Include a budget if you have one." required />
               </label>
-              <label className={styles.field}>Budget (optional) <input name="budget" placeholder="e.g. $4,000 upfront or $500/month" maxLength={120} /></label>
-              <label className={styles.field}>Workload or project <textarea name="workload" rows={4} maxLength={1500} required /></label>
-              {context && <div className={styles.context}>
-                <p>{context}</p>
-                <button type="button" className={styles.textAction} onClick={() => setContext("")}>Remove attached details</button>
-              </div>}
               <button type="submit" className={styles.action}>{pending ? "Sending…" : "Send inquiry ↗"}</button>
-              <p className={styles.note}>We use these details to respond to your inquiry. <a href="/privacy">Privacy policy</a></p>
             </fieldset>
           </form>}
           <p role="status">{status}</p>
