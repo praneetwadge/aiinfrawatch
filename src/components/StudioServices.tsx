@@ -3,29 +3,29 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { GpuListing } from "@/lib/market-helpers";
-import ComputePlanner, { workstationBudgets } from "./ComputePlanner";
+import ComputePlanner, { serviceNames, workstationBudgets, workstationImages } from "./ComputePlanner";
 import styles from "@/app/studio.module.css";
 
 const collections = [
   {
-    name: "Essential", image: "/studio-essential.jpg", alt: "Compact graphite workstation",
+    name: "Essential",
     detail: "A compact workstation for one desk.",
     uses: ["Prototype with smaller local models", "Generate images and run creative plug-ins", "Develop and test GPU workflows"],
     budget: workstationBudgets.Essential,
   },
   {
-    name: "Performance", image: "/studio-workstation.jpg", alt: "Graphite tower workstation",
+    name: "Performance",
     detail: "A tower with room for sustained GPU work.",
     uses: ["Run larger models locally", "Render 3D scenes and process video", "Fine-tune smaller models or run batch jobs"],
     budget: workstationBudgets.Performance,
   },
   {
-    name: "Studio", image: "/studio-shared.jpg", alt: "Tall silver workstation",
+    name: "Studio",
     detail: "A configurable system for studios and labs.",
     uses: ["Work with large scenes or model pipelines", "Run simulation and robotics workloads", "Share GPU capacity across a team"],
     budget: workstationBudgets.Studio,
   },
-];
+] as const;
 
 export default function StudioServices({ listings, children }: { listings: GpuListing[]; children: ReactNode }) {
   const [status, setStatus] = useState("");
@@ -73,14 +73,25 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
   }
 
   return <>
+    <section className={styles.planningSection} aria-label="Services and workload planner">
+      <div className={styles.wrap}>
+        <ul className={styles.serviceOverview} role="list">
+          <li><strong>{serviceNames.workstation}</strong><span>Own a machine built for the work you run locally.</span></li>
+          <li><strong>{serviceNames.cloud}</strong><span>Rent GPU capacity or set up a hosted model.</span></li>
+          <li><strong>{serviceNames.tools}</strong><span>Give your team a working AI setup in the apps you use.</span></li>
+        </ul>
+        <ComputePlanner listings={listings} />
+      </div>
+    </section>
+
     <section id="workstations" className={styles.services}>
       <div className={styles.wrap} id="services">
-        <h2>Workstations</h2>
+        <h2>{serviceNames.workstation}</h2>
         <p className={styles.intro}>Choose a starting point for your workload. We build with new, manufacturer-warrantied NVIDIA hardware and confirm the parts and coverage with your quote.</p>
         <div className={styles.workstationGrid}>
           {collections.map(tier => (
             <article key={tier.name} className={styles.workstationCard}>
-              <Image src={tier.image} alt={tier.alt} width={1200} height={800} sizes="(min-width: 760px) 33vw, 95vw" />
+              <Image {...workstationImages[tier.name]} width={1200} height={800} sizes="(min-width: 760px) 33vw, 95vw" />
               <div className={styles.workstationBody}>
                 <h3>{tier.name}</h3>
                 <p>{tier.detail}</p>
@@ -96,9 +107,8 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
 
     <section id="cloud" className={styles.infrastructure}>
       <div className={styles.wrap}>
-        <h2>Cloud &amp; infrastructure</h2>
+        <h2>{serviceNames.cloud}</h2>
         <p className={styles.intro}>We help teams choose between managed APIs, open-weight models on private cloud GPUs, and shared systems on site.</p>
-        <ComputePlanner listings={listings} />
         {children}
       </div>
     </section>
@@ -106,7 +116,7 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
     <section className={styles.toolSetup} id="ai-tools">
       <div className={styles.wrap}>
         <div>
-          <h2>AI tools &amp; agents</h2>
+          <h2>{serviceNames.tools}</h2>
           <p>Get a working setup for a job you repeat. We choose and configure off-the-shelf tools, connect them to the apps you use and show you how to run the workflow yourself.</p>
           <ul className={styles.useCases}>
             <li>Set up a research or writing assistant around your sources and templates.</li>

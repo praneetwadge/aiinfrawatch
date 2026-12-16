@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { ArrowRight, Cloud, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GpuListing } from "@/lib/market-helpers";
 import AuditTool from "./AuditTool";
@@ -10,6 +12,20 @@ export const workstationBudgets = {
   Performance: "$7,000–$12,000",
   Studio: "Custom quote",
 };
+
+export const workstationImages = {
+  Essential: { src: "/studio-essential.jpg", alt: "Compact graphite workstation" },
+  Performance: { src: "/studio-workstation.jpg", alt: "Graphite tower workstation" },
+  Studio: { src: "/studio-shared.jpg", alt: "Tall silver workstation" },
+};
+
+export const serviceNames = {
+  workstation: "Workstations",
+  cloud: "Cloud & infrastructure",
+  tools: "AI tools & agents",
+};
+
+type Tier = keyof typeof workstationBudgets;
 
 const models = [
   { name: "GPT-5.4 mini", provider: "OpenAI", input: 0.75, output: 4.50, source: "https://developers.openai.com/api/docs/models/gpt-5.4-mini" },
@@ -26,7 +42,7 @@ const storageRate = 0.07;
 const workloadOptions = {
   rates: "Choose a workload",
   documents: "Search internal documents",
-  agent: "Run an assistant or agent",
+  agent: "Automate a recurring workflow",
   model: "Run an open-weight model",
   renders: "Render or generate images",
   training: "Fine-tune a model",
@@ -61,16 +77,39 @@ function PricingTable({ title, groups }: { title: string; groups: PriceGroup[] }
   );
 }
 
-function Recommendation({ title, children, value, unit }: { title: string; children: ReactNode; value?: string; unit?: string }) {
+function WorkstationVisual({ tier }: { tier: Tier }) {
+  return <Image className={styles.plannerImage} {...workstationImages[tier]} width={1200} height={800} sizes="(min-width: 760px) 620px, 95vw" />;
+}
+
+function FlowVisual({ type, steps }: { type: "cloud" | "tools"; steps: [string, string, string] }) {
+  const Icon = type === "cloud" ? Cloud : Workflow;
   return (
-    <div className={styles.plannerRecommendation} aria-live="polite">
-      <div>
-        <p className={styles.plannerKicker}>Recommendation</p>
-        <h4>{title}</h4>
-        <p>{children}</p>
+    <div className={styles.plannerFlow} role="img" aria-label={steps.join(", then ")}>
+      <Icon className={styles.plannerFlowIcon} size={28} aria-hidden="true" />
+      <div aria-hidden="true">
+        <span>{steps[0]}</span><ArrowRight size={14} />
+        <span>{steps[1]}</span><ArrowRight size={14} />
+        <span>{steps[2]}</span>
       </div>
-      {value && <div className={styles.plannerPrice}><strong>{value}</strong>{unit && <small>{unit}</small>}</div>}
     </div>
+  );
+}
+
+function Recommendation({ service, title, children, value, unit, visual }: {
+  service: keyof typeof serviceNames; title: string; children: ReactNode; value?: string; unit?: string; visual: ReactNode;
+}) {
+  return (
+    <>
+      <div className={styles.plannerRecommendation} aria-live="polite">
+        <div>
+          <p className={styles.plannerKicker}>{serviceNames[service]}</p>
+          <h3>{title}</h3>
+          <p>{children}</p>
+        </div>
+        {value && <div className={styles.plannerPrice}><strong>{value}</strong>{unit && <small>{unit}</small>}</div>}
+      </div>
+      {visual}
+    </>
   );
 }
 
@@ -83,8 +122,8 @@ const gpuRateRows = cloudGpus.map(gpu => ({
 
 function DefaultPrices() {
   return (
-    <div className={styles.plannerBody}>
-      <div className={styles.plannerHeading}><h4>Cloud pricing</h4><p>Published on-demand rates</p></div>
+    <div className={`${styles.plannerOutput} ${styles.plannerBody}`}>
+      <div className={styles.plannerHeading}><h3>Cloud pricing reference</h3><p>Published on-demand rates</p></div>
       <PricingTable title="Published model API and cloud infrastructure rates" groups={[
         { heading: "Model APIs", rows: models.map(model => ({
           name: model.name,
@@ -103,8 +142,9 @@ function DefaultPrices() {
 }
 
 function HostedWorkload({ agent }: { agent: boolean }) {
+  const [route, setRoute] = useState<"tools" | "api" | "local">("tools");
   const [traffic, setTraffic] = useState(1);
-  const [batch, setBatch] = useState(false);
+  const [team, setTeam] = useState("small");
   const [openOnly, setOpenOnly] = useState(false);
   const input = agent ? 15000 : 2000;
   const output = agent ? 1500 : 500;
@@ -116,47 +156,86 @@ function HostedWorkload({ agent }: { agent: boolean }) {
   const options = openOnly ? models.filter(model => model.openWeights) : models;
   const first = options[0];
   return <>
-    <div className={styles.plannerFields}>
-      <label className={styles.plannerField}>Tasks per month
+    <div className={styles.plannerInputs}>
+      <label className={styles.plannerField}>Where should it work?
+        <select value={route} onChange={event => setRoute(event.target.value as typeof route)}>
+          <option value="tools">In the apps our team already uses</option>
+          <option value="api">Inside software we’re building</option>
+          <option value="local">On-site, with local data processing</option>
+        </select>
+      </label>
+      {route === "api" ? <label className={styles.plannerField}>{agent ? "Workflow runs per month" : "Questions per month"}
         <select value={traffic} onChange={event => setTraffic(Number(event.target.value))}>
           <option value={0}>100–500</option><option value={1}>1,000–2,000</option><option value={2}>5,000–10,000</option>
         </select>
-      </label>
-      <label className={styles.plannerField}>When do you need results?
-        <select value={batch ? "batch" : "live"} onChange={event => setBatch(event.target.value === "batch")}>
-          <option value="live">During a conversation</option><option value="batch">Later, in batches</option>
+      </label> : <label className={styles.plannerField}>How many people will use it?
+        <select value={team} onChange={event => setTeam(event.target.value)}>
+          <option value="small">1–5 people</option><option value="team">6–20 people</option><option value="large">More than 20 people</option>
         </select>
-      </label>
+      </label>}
     </div>
-    <Recommendation title={batch ? "Start with a hosted model in batches" : "Start with a hosted model"} value={estimate(first)} unit={`${first.name} usage per month`}>
-      {batch ? "Queue the work and test a batch of real tasks before committing." : "Test speed and quality with real questions and source material before committing."}
-    </Recommendation>
-    <div className={styles.plannerBody}>
-      <PricingTable title="Cloud estimates for this workload" groups={[
-        { heading: "Model usage", rows: options.map(model => ({
-          name: model.name, detail: <a href={model.source}>{model.provider}</a>, value: estimate(model), unit: "per month",
-        })) },
-        { heading: "If you need a dedicated cloud deployment", rows: [{
-          name: "L40S GPU + 50 GB storage", detail: "One GPU, 160 provisioned hours",
-          value: `About ${formatCost(cloudGpus[1].rate * 160 + storageRate * 50)}`, unit: "per month",
-        }] },
-      ]} />
-      <details className={styles.textAudit}>
-        <summary>How the estimates were made</summary>
-        <p className={styles.note}>Example tasks use {input.toLocaleString("en-US")} input and {output.toLocaleString("en-US")} output tokens across all calls. API costs use standard rates. Tool calls, storage and batch discounts can change the bill. The dedicated GPU is a separate infrastructure budget. Verify model fit and speed first.</p>
-        <label className={styles.modelFilter}><input type="checkbox" checked={openOnly} onChange={event => setOpenOnly(event.target.checked)} /> Open-weight models only</label>
-      </details>
+    <div className={styles.plannerOutput}>
+      {route === "tools" && <>
+        <Recommendation service="tools" title={agent ? "Workflow setup" : "Document assistant"} value="Scoped quote" unit="Setup and handoff"
+          visual={<FlowVisual type="tools" steps={agent ? ["Source apps", "Draft or automate", "Team review"] : ["Project files", "Find answers", "Check sources"]} />}>
+          {team === "large" ? "Pilot with one team in its existing apps before rolling out more widely." :
+            agent ? "Connect the apps your team uses and add a review step before updates go out." :
+              "Give your team answers from approved files, with links to the source documents."}
+        </Recommendation>
+        <div className={styles.plannerBody}>
+          <PricingTable title="Workflow setup scope" groups={[{ heading: "What the setup covers", rows: [
+            { name: "Connect", value: agent ? "Existing apps and triggers" : "Approved document library" },
+            { name: "Configure", value: agent ? "Workflow and approval step" : "Search, answers and source links" },
+            { name: "Hand off", value: "Test with your team and train the owner" },
+          ] }]} />
+          <a className={styles.plannerDiscuss} href="#inquiry">Discuss this setup ↗</a>
+        </div>
+      </>}
+      {route === "local" && <>
+        <Recommendation service="workstation" title={agent ? "Local workflow workstation" : "Local document workstation"}
+          value="Custom quote" unit="After sizing" visual={<WorkstationVisual tier="Performance" />}>
+          {team === "small"
+            ? "Keep the workload on-site and test model speed and memory with representative inputs."
+            : "Test concurrent requests on a shared local system before selecting hardware."}
+        </Recommendation>
+        <div className={styles.plannerBody}>
+          <PricingTable title="Local workload requirements" groups={[{ heading: "What to verify", rows: [
+            { name: "Data processing", value: "On-site" },
+            { name: "Performance", value: team === "small" ? "Representative requests" : "Peak concurrent requests" },
+            { name: "GPU memory", value: "Size with the chosen model" },
+          ] }]} />
+          <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a>
+        </div>
+      </>}
+      {route === "api" && <>
+        <Recommendation service="cloud" title="Hosted model API" value={estimate(first)} unit={`${first.name} usage per month`}
+          visual={<FlowVisual type="cloud" steps={["Your software", "Model API", "Response"]} />}>
+          Add model calls to your application and test response time and quality with real tasks.
+        </Recommendation>
+        <div className={styles.plannerBody}>
+          <PricingTable title="Cloud estimates for this workload" groups={[
+            { heading: "Model usage", rows: options.map(model => ({
+              name: model.name, detail: <a href={model.source}>{model.provider}</a>, value: estimate(model), unit: "per month",
+            })) },
+          ]} />
+          <details className={styles.textAudit}>
+            <summary>How the estimates were made</summary>
+            <p className={styles.note}>Example tasks use {input.toLocaleString("en-US")} input and {output.toLocaleString("en-US")} output tokens across all calls. API costs use standard rates. Tool calls, storage and batch discounts can change the bill.</p>
+            <label className={styles.modelFilter}><input type="checkbox" checked={openOnly} onChange={event => setOpenOnly(event.target.checked)} /> Open-weight models only</label>
+          </details>
+        </div>
+      </>}
     </div>
   </>;
 }
 
 function BatchWorkload({ training }: { training: boolean }) {
-  const [load, setLoad] = useState(training ? "burst" : "routine");
+  const [load, setLoad] = useState(training ? "occasional" : "routine");
   const [deadline, setDeadline] = useState("overnight");
   const [gpuIndex, setGpuIndex] = useState(0);
   const [count, setCount] = useState("");
   const [minutes, setMinutes] = useState("");
-  const local = !training && load === "routine" && deadline !== "session";
+  const local = load === "routine" && deadline !== "session";
   const unit = training ? "training run" : "frame or image";
   const gpu = cloudGpus[gpuIndex];
   const totalHours = Number(count) * Number(minutes) / 60;
@@ -164,7 +243,7 @@ function BatchWorkload({ training }: { training: boolean }) {
     ? formatCost(totalHours * gpu.rate) : null;
 
   return <>
-    <div className={styles.plannerFields}>
+    <div className={styles.plannerInputs}>
       <label className={styles.plannerField}>Batch size and frequency
         <select value={load} onChange={event => setLoad(event.target.value)}>
           <option value="occasional">{training ? "A few experiments" : "A few frames occasionally"}</option>
@@ -179,28 +258,9 @@ function BatchWorkload({ training }: { training: boolean }) {
           <option value="flexible">Flexible</option>
         </select>
       </label>
-    </div>
-    <Recommendation title={local ? "Start with a Performance workstation" : "Benchmark a rented cloud GPU"}
-      value={local ? workstationBudgets.Performance : estimate ?? `${money.format(gpu.rate)}/hr`}
-      unit={local ? "Upfront budget" : estimate ? "Estimated compute per month" : `${gpu.name} compute`}>
-      {local
-        ? "A regular overnight queue is a good candidate for local hardware. Test your heaviest scene to confirm GPU memory and finish time."
-        : deadline === "session"
-          ? "Time one representative job before booking capacity so you can check whether it meets your deadline."
-          : load === "burst"
-            ? "Use a short benchmark to size each burst and release the GPU when processing ends."
-            : "Rent capacity for a representative job and use the measured runtime to budget the full workload."}
-    </Recommendation>
-    <div className={styles.plannerBody}>
-      <PricingTable title={local ? "Workstation starting specification" : "Cloud GPU options"} groups={local ?
-        [{ heading: "Starting spec to test", rows: [
-          { name: "Graphics", value: "NVIDIA RTX · 24 GB+ VRAM" },
-          { name: "System memory", value: "64 GB RAM" },
-          { name: "Project storage", value: "2 TB NVMe SSD" },
-        ] }] : [{ heading: "Cloud infrastructure", rows: gpuRateRows }]} />
       <details className={styles.textAudit}>
-        <summary>{local ? "Estimate cloud costs for overflow" : "Estimate the cost of a measured job"}</summary>
-        <div className={styles.plannerFields}>
+        <summary>{local ? "Price cloud capacity for overflow" : "Add a measured runtime"}</summary>
+        <div className={styles.plannerExtra}>
           <label className={styles.plannerField}>GPU used in your test
             <select value={gpuIndex} onChange={event => { setGpuIndex(Number(event.target.value)); setMinutes(""); }}>
               {cloudGpus.map((option, index) => <option key={option.name} value={index}>{option.name}</option>)}
@@ -213,55 +273,66 @@ function BatchWorkload({ training }: { training: boolean }) {
             <input type="number" min="0" step="any" inputMode="decimal" value={minutes} onChange={event => setMinutes(event.target.value)} />
           </label>
         </div>
-        <p className={styles.note} aria-live="polite">{estimate ? `${estimate} per month on ${gpu.name}, before storage and transfers.` : "Use the runtime on the same GPU and with the same job settings. Storage and transfers are separate."}</p>
+        <p className={styles.note}>Use a measured runtime from the same GPU and job settings. Storage and transfers are separate.</p>
       </details>
-      {local && <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a>}
+    </div>
+    <div className={styles.plannerOutput}>
+      <Recommendation service={local ? "workstation" : "cloud"} title={local ? "Performance workstation" : "On-demand GPU rental"}
+        value={local ? workstationBudgets.Performance : estimate ?? `${money.format(gpu.rate)}/hr`}
+        unit={local ? "Upfront budget" : estimate ? "Estimated compute per month" : `${gpu.name} compute`}
+        visual={local ? <WorkstationVisual tier="Performance" /> :
+          <FlowVisual type="cloud" steps={[training ? "Training run" : "Render queue", gpu.name, "Results"]} />}>
+        {local
+          ? training
+            ? "Repeated small runs could fit a workstation. Test the chosen model, training method and batch size before sizing it."
+            : "A regular overnight queue is a good candidate for local hardware. Test your heaviest scene to confirm memory and finish time."
+          : deadline === "session"
+            ? "Time one representative job before booking capacity so you can check whether it meets your deadline."
+            : "Rent capacity for a representative job and release it when processing ends."}
+      </Recommendation>
+      <div className={styles.plannerBody}>
+        <PricingTable title={local ? "Workstation starting specification" : "Cloud GPU options"} groups={local ?
+          [{ heading: "Starting spec to test", rows: [
+            { name: "Graphics", value: "NVIDIA RTX · 24 GB+ VRAM" },
+            { name: "System memory", value: "64 GB RAM" },
+            { name: "Project storage", value: "2 TB NVMe SSD" },
+          ] }] : [{ heading: "On-demand cloud GPUs", rows: gpuRateRows }]} />
+        {estimate && <p className={styles.note} aria-live="polite">{estimate} per month on {gpu.name}, before storage and transfers.</p>}
+        {local && <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a>}
+      </div>
     </div>
   </>;
 }
 
 function OpenModelWorkload() {
-  const [local, setLocal] = useState(true);
-  const [shared, setShared] = useState(false);
+  const [onsite, setOnsite] = useState(true);
+  const [usage, setUsage] = useState<"regular" | "occasional" | "shared">("regular");
   const [parameters, setParameters] = useState(8);
   const [precision, setPrecision] = useState(4);
   const weights = parameters * precision / 8;
   const target = Math.ceil(weights + Math.max(2, weights * 0.25));
   const tier = target <= 16 ? "Essential" : target <= 32 ? "Performance" : "Studio";
   const suitableGpus = cloudGpus.filter(gpu => gpu.memory >= target);
+  const shared = usage === "shared";
+  const local = onsite || (usage === "regular" && target <= 96);
 
   return <>
-    <div className={styles.plannerFields}>
+    <div className={styles.plannerInputs}>
       <label className={styles.plannerField}>Where can it run?
-        <select value={local ? "local" : "cloud"} onChange={event => setLocal(event.target.value === "local")}>
+        <select value={onsite ? "local" : "cloud"} onChange={event => setOnsite(event.target.value === "local")}>
           <option value="local">It must stay on-site</option><option value="cloud">Cloud is allowed</option>
         </select>
       </label>
-      <label className={styles.plannerField}>Peak load
-        <select value={shared ? "shared" : "single"} onChange={event => setShared(event.target.value === "shared")}>
-          <option value="single">One short session at a time</option><option value="shared">Long documents or concurrent sessions</option>
+      <label className={styles.plannerField}>How will it be used?
+        <select value={usage} onChange={event => setUsage(event.target.value as typeof usage)}>
+          <option value="regular">Regular use, one short session at a time</option>
+          <option value="occasional">Occasional tests</option>
+          <option value="shared">Long documents or concurrent sessions</option>
         </select>
       </label>
-    </div>
-    <Recommendation title={local ? (shared || target > 96 ? "Size a local build with a benchmark" : `Start with the ${tier} workstation`) : "Test your model on a rented GPU"}
-      value={local && !shared && target <= 96 ? workstationBudgets[tier] : undefined}
-      unit={local && tier !== "Studio" ? "Upfront budget" : undefined}>
-      {shared ? "Use your longest inputs and busiest traffic to verify peak memory and response time." :
-        target > 96 ? "Test a lower-precision model or a multi-GPU configuration." :
-          "Check the exact model and runtime with a real prompt before choosing hardware."}
-    </Recommendation>
-    <div className={styles.plannerBody}>
-      <PricingTable title="Starting memory estimate" groups={[
-        { heading: "Memory to test", rows: [
-          { name: "Model weights", value: `About ${weights} GB` },
-          { name: "One short session", value: `At least ${target} GB VRAM`, unit: "Screening estimate" },
-        ] },
-        ...(!local && suitableGpus.length ? [{ heading: "Cloud infrastructure", rows: gpuRateRows.filter(row => suitableGpus.some(gpu => gpu.name === row.name)) }] : []),
-      ]} />
-      {!local && !suitableGpus.length && <p className={styles.note}>This starting memory estimate is above the capacity of the GPUs shown in the rate table.</p>}
       <details className={styles.textAudit}>
         <summary>Model details · {parameters}B at {precision}-bit</summary>
-        <div className={styles.plannerFields}>
+        <div className={styles.plannerExtra}>
           <label className={styles.plannerField}>Model size
             <select value={parameters} onChange={event => setParameters(Number(event.target.value))}>
               {[8, 14, 32, 70].map(size => <option key={size} value={size}>{size}B parameters</option>)}
@@ -275,7 +346,29 @@ function OpenModelWorkload() {
         </div>
         <p className={styles.note}>Dense model screening adds 25% or 2 GB, whichever is larger, to the model weights. Long context, concurrency and framework overhead can require more memory.</p>
       </details>
-      {local && <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a>}
+    </div>
+    <div className={styles.plannerOutput}>
+      <Recommendation service={local ? "workstation" : "cloud"}
+        title={local ? (shared || target > 96 ? "Custom local model workstation" : `${tier} workstation`) : "On-demand GPU rental"}
+        value={local ? (shared || target > 96 ? workstationBudgets.Studio : workstationBudgets[tier]) : undefined}
+        unit={local && !shared && tier !== "Studio" ? "Upfront budget" : undefined}
+        visual={local ? <WorkstationVisual tier={shared ? "Studio" : tier} /> :
+          <FlowVisual type="cloud" steps={["Open-weight model", "Rented GPU", "Responses"]} />}>
+        {shared ? "Use your longest inputs and busiest traffic to verify peak memory and response time." :
+          target > 96 ? "Test a lower-precision model or a multi-GPU configuration." :
+            "Check the exact model and runtime with a real prompt before choosing hardware."}
+      </Recommendation>
+      <div className={styles.plannerBody}>
+        <PricingTable title="Starting memory estimate" groups={[
+          { heading: "Memory to test", rows: [
+            { name: "Model weights", value: `About ${weights} GB` },
+            { name: "One short session", value: `At least ${target} GB VRAM`, unit: "Screening estimate" },
+          ] },
+          ...(!local && suitableGpus.length ? [{ heading: "On-demand cloud GPUs", rows: gpuRateRows.filter(row => suitableGpus.some(gpu => gpu.name === row.name)) }] : []),
+        ]} />
+        {!local && !suitableGpus.length && <p className={styles.note}>This starting memory estimate is above the capacity of the GPUs shown in the rate table.</p>}
+        {local && <a className={styles.plannerDiscuss} href="#inquiry">Discuss this build ↗</a>}
+      </div>
     </div>
   </>;
 }
@@ -296,9 +389,9 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
   }, []);
 
   return (
-    <section className={styles.computePlanner} aria-labelledby="planner-heading">
+    <section id="planner" className={styles.computePlanner} aria-labelledby="planner-heading">
       <div className={styles.plannerHeader}>
-        <h3 id="planner-heading">What do you want to run?</h3>
+        <h2 id="planner-heading">What do you want to run?</h2>
         <div className={styles.plannerEntry}>
           <label className={styles.plannerField}>Plan a workload
             <select value={showAudit ? "rates" : workload} onChange={event => { setWorkload(event.target.value as Workload); setShowAudit(false); }}>
@@ -319,15 +412,15 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
           </div>
         </div>
       </div>
-      <div hidden={showAudit}>
+      <div className={styles.plannerState} hidden={showAudit}>
         {workload === "rates" && <DefaultPrices />}
         {(workload === "documents" || workload === "agent") && <HostedWorkload key={workload} agent={workload === "agent"} />}
         {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} />}
         {workload === "model" && <OpenModelWorkload />}
       </div>
-      <div id="planner-audit-panel" className={styles.plannerAudit} hidden={!showAudit}>
+      <div id="planner-audit-panel" className={`${styles.plannerOutput} ${styles.plannerAudit}`} hidden={!showAudit}>
         <div className={styles.plannerHeading}>
-          <h4>Cloud bill audit</h4>
+          <h3>Cloud bill audit</h3>
           <button type="button" className={styles.textAction} onClick={() => { setShowAudit(false); uploadButton.current?.focus(); }}>
             Back to {workload === "rates" ? "cloud pricing" : "your estimate"}
           </button>
