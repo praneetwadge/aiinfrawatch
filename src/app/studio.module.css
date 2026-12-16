@@ -98,10 +98,16 @@
 .toolSetup { background: #e3e8dc; border-block: 1px solid #cdd5c6; }
 .toolSetup .wrap { display: grid; gap: 18px 48px; align-items: center; }
 .toolSetup p { max-width: 56ch; }
-.toolSetup ul { gap: 10px; margin-top: 20px; }
+.toolSetup .useCases { gap: 10px; margin-top: 20px; }
 .workflowFigure { min-width: 0; }
-.workflowFigure img { display: block; width: 100%; height: auto; aspect-ratio: 1.65; object-fit: cover; background: #ccd5c7; }
-.workflowFigure figcaption { margin-top: 8px; font-size: 13px; color: #41483d; }
+.workflowFigure > img { display: block; width: 100%; height: auto; aspect-ratio: 1.65; object-fit: cover; background: #ccd5c7; }
+.workflowFigure figcaption { margin-top: 10px; font-size: 13px; color: #41483d; }
+.toolBrands { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.toolBrands li { min-height: 44px; display: flex; align-items: center; padding: 8px 12px; background: #f8f6ee; border: 1px solid #cdd5c6; font-size: 13px; font-weight: 600; }
+.toolBrands img { display: block; width: auto; max-width: 108px; height: auto; max-height: 24px; object-fit: contain; }
+.modelFilter { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 13px; }
+.modelFilter input { accent-color: var(--accent); }
+.rateList a { text-decoration: underline; text-underline-offset: 2px; }
 .sizingFields { display: grid; gap: 12px; }
 .plannerResult { margin-block: 13px 8px; border-block: 1px solid var(--line); padding-block: 11px; }
 .plannerModes { display: flex; flex-wrap: wrap; gap: 4px 16px; border: 0; margin: 10px 0 14px; }

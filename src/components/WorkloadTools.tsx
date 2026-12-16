@@ -5,9 +5,14 @@ import { getMeta, type GpuListing } from "@/lib/market-helpers";
 import styles from "@/app/studio.module.css";
 
 const apiModels = [
-  { name: "GPT‑6.2 Sol", input: 2, output: 10, source: "https://developers.openai.com/api/docs/pricing" },
-  { name: "Claude Sonnet 4.6", input: 3, output: 15, source: "https://platform.claude.com/docs/en/about-claude/pricing" },
+  { name: "GPT‑6.2 Sol", provider: "OpenAI", openWeights: false, input: 2, output: 10, source: "https://developers.openai.com/api/docs/pricing" },
+  { name: "Claude Sonnet 4.6", provider: "Anthropic", openWeights: false, input: 3, output: 15, source: "https://platform.claude.com/docs/en/about-claude/pricing" },
 ];
+const openWeightModels = [
+  { name: "gpt-oss-120b", provider: "Groq", openWeights: true, input: 0.33, output: 0.71, source: "https://console.groq.com/docs/model/openai/gpt-oss-120b" },
+  { name: "DeepSeek V4.1 Flash 1214", provider: "Together AI", openWeights: true, input: 0.24, output: 0.96, source: "https://www.together.ai/models/deepseek-v4-1-flash-1214" },
+];
+
 const taskProfiles = [
   { label: "Short Q&A", input: 500, output: 150 },
   { label: "Review documents", input: 4000, output: 500 },
@@ -89,6 +94,7 @@ export function CloudWorkloadPlanner({ listings }: { listings: GpuListing[] }) {
 
 function HostedApiEstimate() {
   const [profileIndex, setProfileIndex] = useState(0);
+  const [openOnly, setOpenOnly] = useState(false);
   const [tasks, setTasks] = useState("500");
   const [input, setInput] = useState(String(taskProfiles[0].input));
   const [output, setOutput] = useState(String(taskProfiles[0].output));
@@ -113,12 +119,20 @@ function HostedApiEstimate() {
           <input type="number" min="0" step="1" inputMode="numeric" value={tasks} onChange={event => setTasks(event.target.value)} />
         </label>
       </div>
+      <label className={styles.modelFilter}>
+        <input type="checkbox" checked={openOnly} onChange={event => setOpenOnly(event.target.checked)} />
+        Open-weight models only
+      </label>
       <ul className={styles.rateList} aria-live="polite">
-        {apiModels.map(model => {
+        {(openOnly ? openWeightModels : [...apiModels, ...openWeightModels]).map(model => {
           const costPerTask = (Number(input) * model.input + Number(output) * model.output) / 1_000_000;
           return (
             <li key={model.name}>
-              <div><strong>{model.name}</strong><small>{hasUsage ? formatCost(costPerTask * 1000) : "—"} per 1,000 tasks</small></div>
+              <div>
+                <strong>{model.name}</strong>
+                <small><a href={model.source}>{model.provider} rates</a>{model.openWeights && " · Open weights"}</small>
+                <small>{hasUsage ? formatCost(costPerTask * 1000) : "—"} per 1,000 tasks</small>
+              </div>
               <div><strong>{hasUsage ? formatCost(tasksPerMonth * costPerTask) : "—"}</strong><small>per month</small></div>
             </li>
           );
@@ -136,7 +150,7 @@ function HostedApiEstimate() {
         </div>
       </details>
       <p className={styles.note}>The starting volume and token counts are examples. Use tokens across all calls in a task, including model output used for reasoning where billed. The estimate uses standard short-context text rates. Tool calls, storage and caching can change the bill.</p>
-      <p className={styles.note}>December 2026 rate references. <a href={apiModels[0].source}>OpenAI pricing</a> · <a href={apiModels[1].source}>Claude pricing</a></p>
+      <p className={styles.note}>Provider rates checked December 2026. Hosting an open-weight model on your own rented GPU is billed as GPU time.</p>
     </>
   );
 }

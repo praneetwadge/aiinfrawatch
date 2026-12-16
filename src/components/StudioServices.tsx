@@ -12,25 +12,19 @@ const collections = [
     name: "Essential", image: "/studio-essential.jpg", alt: "Compact graphite workstation",
     detail: "A compact workstation for one desk.",
     uses: ["Prototype with smaller local models", "Generate images and run creative plug-ins", "Develop and test GPU workflows"],
-    budget: "$3,000+ planning budget",
-    reference: "Corsair 5070 Ti desktop · $3,000",
-    source: "https://www.corsair.com/us/en/p/gaming-computers/cs-9050159-na/vengeance-a7500-gaming-pc-amd-ryzen-7-9800x3d-geforce-rtx-5070-ti-32gb-ddr5-1tb-m2-ssd-win11-home-cs-9050159-na",
+    budget: "$3,500–$5,500",
   },
   {
     name: "Performance", image: "/studio-workstation.jpg", alt: "Graphite tower workstation",
     detail: "A tower with room for sustained GPU work.",
     uses: ["Run larger models locally", "Render 3D scenes and process video", "Fine-tune smaller models or run batch jobs"],
-    budget: "Custom quote",
-    reference: "Corsair 5090 desktop · $9,500",
-    source: "https://www.corsair.com/us/en/c/gaming-computers?filter-gpu=nvidia-geforce-rtx-5090",
+    budget: "$7,000–$12,000",
   },
   {
     name: "Studio", image: "/studio-shared.jpg", alt: "Tall silver workstation",
     detail: "A configurable system for studios and labs.",
     uses: ["Work with large scenes or model pipelines", "Run simulation and robotics workloads", "Share GPU capacity across a team"],
     budget: "Custom quote",
-    reference: "Micro Center 96 GB GPU alone · $17,000",
-    source: "https://www.microcenter.com/product/0694549/nvidia-rtx-pro-6000-blackwell-workstation-edition-dual-fan-96gb-gddr7-pcie-50-graphics-card?storeid=029",
   },
 ];
 
@@ -93,12 +87,11 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
                 <p>{tier.detail}</p>
                 <ul className={styles.useCases}>{tier.uses.map(use => <li key={use}>{use}</li>)}</ul>
                 <p className={styles.price}>{tier.budget}</p>
-                <p className={styles.note}><a href={tier.source}>{tier.reference}</a></p>
               </div>
             </article>
           ))}
         </div>
-        <p className={styles.imageNote}>Public US retail references checked in December 2026. We quote parts, assembly, setup and agreed support for your build after confirming supplier pricing.</p>
+        <p className={styles.imageNote}>Planning ranges in USD. Final quotes cover parts, assembly, setup and agreed support.</p>
         <LocalModelSizing />
       </div>
     </section>
@@ -106,7 +99,7 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
     <section id="cloud" className={styles.infrastructure}>
       <div className={styles.wrap}>
         <h2>Cloud &amp; infrastructure</h2>
-        <p className={styles.intro}>We help studios and technical teams choose what to run locally and what to rent. We can size a shared system, shortlist providers or plan a setup that uses both.</p>
+        <p className={styles.intro}>We help teams choose between managed APIs, open-weight models on private cloud GPUs, and shared systems on site.</p>
         <div className={styles.cloudComparison}>
           <CloudWorkloadPlanner listings={listings} />
           <section id="audit" className={styles.detailBody} aria-labelledby="bill-heading">
@@ -133,7 +126,14 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
         </div>
         <figure className={styles.workflowFigure}>
           <Image src="/studio-workflow.jpg" width={1200} height={800} sizes="(min-width: 760px) 50vw, 95vw" alt="" />
-          <figcaption>Tools we can configure include ChatGPT, Claude, Gemini and n8n.</figcaption>
+          <figcaption>Tools we can configure</figcaption>
+          <ul className={styles.toolBrands} aria-label="Examples of tools we configure" role="list">
+            <li>OpenAI</li>
+            <li>Claude</li>
+            <li>Gemini</li>
+            <li><Image src="/tool-n8n.svg" width={480} height={96} alt="n8n" unoptimized /></li>
+            <li><Image src="/tool-hugging-face.png" width={1926} height={512} alt="Hugging Face" sizes="130px" /></li>
+          </ul>
         </figure>
       </div>
     </section>
