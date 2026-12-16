@@ -38,6 +38,7 @@ const SETUP_OPTIONS: { value: Situation; label: string }[] = [
 interface AuditToolProps {
   studio?: boolean;
   studioUploadRef?: React.RefObject<HTMLInputElement>;
+  studioInquiry?: React.ReactNode;
   onStudioUpload?: () => void;
   listings: GpuListing[];
   // Compact mode: renders a single-row prefilled calculator (GPU + count +
@@ -894,7 +895,7 @@ function buildDemoRow(listings: GpuListing[]): WorkloadRow {
   });
 }
 
-export default function AuditTool({ listings, compact = false, studio = false, studioUploadRef, onStudioUpload }: AuditToolProps) {
+export default function AuditTool({ listings, compact = false, studio = false, studioUploadRef, onStudioUpload, studioInquiry }: AuditToolProps) {
   // ── sessionStorage helpers (all access client-side only; skipped entirely
   // in compact mode — a hero-tile instance must never read or clobber the
   // full-page audit tool's persisted state) ─────────────────────────────────
@@ -1412,6 +1413,7 @@ export default function AuditTool({ listings, compact = false, studio = false, s
               </div>
             ) : null
           )}
+          {(showTextResult || (showUploadResult && billExtracted)) && studioInquiry}
         </div>
       )}
           </>

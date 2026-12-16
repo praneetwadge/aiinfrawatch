@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { GpuListing } from "@/lib/market-helpers";
 import { studioInquiryFormId } from "@/lib/studio-inquiry";
 import ComputePlanner, { serviceNames, workstationBudgets, workstationImages } from "./ComputePlanner";
@@ -34,6 +35,7 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
   const submitting = useRef(false);
   const [pending, setPending] = useState(false);
   const [email, setEmail] = useState("");
+  const [inquiryTarget, setInquiryTarget] = useState<HTMLDivElement | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,11 +43,6 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
     const fields = new FormData(event.currentTarget);
     const description = String(fields.get("description") ?? "").trim();
     const plannedWorkload = String(fields.get("plannedWorkload") ?? "");
-    if (!description && !plannedWorkload) {
-      setStatus("Choose a task or add a project description in the planner.");
-      document.getElementById("project-description")?.focus();
-      return;
-    }
     submitting.current = true;
     setPending(true);
     setStatus("");
@@ -59,7 +56,7 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
         body: JSON.stringify({
           source: "studio-inquiry",
           email: fields.get("email"),
-          workload: description || plannedWorkload,
+          workload: description || plannedWorkload || "General project inquiry",
           offering: fields.get("offering") ?? (plannedWorkload === "Cloud bill review" ? "Cloud" : undefined),
           budget: fields.get("budget") ?? undefined,
           context: context || undefined,
@@ -77,6 +74,20 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
       setPending(false);
     }
   }
+
+  const inquiryForm = <>
+    {!sent && <form id={studioInquiryFormId} className={styles.form} onSubmit={submit}>
+      <fieldset disabled={pending}>
+        <label className={styles.field}>Email
+          <input name="email" type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required />
+        </label>
+        {inquiryTarget && <p className={styles.note}>We’ll include your project description and planner choices.</p>}
+        <button type="submit" className={styles.action}>{pending ? "Sending…" : "Send inquiry ↗"}</button>
+      </fieldset>
+    </form>}
+    <p role="status">{status}</p>
+    {sent && <button className={styles.textAction} onClick={() => { setSent(false); setStatus(""); }}>Start another inquiry</button>}
+  </>;
 
   return <>
     <section id="workstations" className={styles.services}>
@@ -138,30 +149,24 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
 
     <section className={styles.planningSection} aria-label="Workload planner">
       <div className={styles.wrap}>
-        <ComputePlanner listings={listings} />
+        <ComputePlanner listings={listings} inquirySlotRef={setInquiryTarget} />
       </div>
     </section>
 
-    <section className={styles.inquiry} id="inquiry">
+    {inquiryTarget ? createPortal(
+      <section id="inquiry" className={styles.resultInquiry} aria-labelledby="questions-heading">
+        <h3 id="questions-heading">Questions?</h3>
+        {inquiryForm}
+      </section>,
+      inquiryTarget,
+    ) : <section className={styles.inquiry} id="inquiry">
       <div className={styles.wrap}>
         <div>
           <h2>Discuss your project.</h2>
-          <p className={styles.lead}>Leave your email and we’ll follow up on your plan.</p>
+          <p className={styles.lead}>Leave your email and we’ll follow up. If you’ve filled in the planner, those details go with your inquiry.</p>
         </div>
-        <div>
-          {!sent && <form id={studioInquiryFormId} className={styles.form} onSubmit={submit}>
-            <fieldset disabled={pending}>
-              <label className={styles.field}>Email
-                <input name="email" type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required />
-              </label>
-              <p className={styles.note}>We’ll include your project description and planner choices.</p>
-              <button type="submit" className={styles.action}>{pending ? "Sending…" : "Send inquiry ↗"}</button>
-            </fieldset>
-          </form>}
-          <p role="status">{status}</p>
-          {sent && <button className={styles.textAction} onClick={() => { setSent(false); setStatus(""); }}>Start another inquiry</button>}
-        </div>
+        <div>{inquiryForm}</div>
       </div>
-    </section>
+    </section>}
   </>;
 }

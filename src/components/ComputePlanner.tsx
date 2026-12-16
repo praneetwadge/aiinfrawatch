@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Cloud, FileUp, Workflow } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { GpuListing } from "@/lib/market-helpers";
 import { studioInquiryFormId, type InquiryOffering } from "@/lib/studio-inquiry";
 import AuditTool from "./AuditTool";
@@ -187,7 +187,7 @@ function DefaultPrices() {
   );
 }
 
-function HostedWorkload({ agent, startWith }: { agent: boolean; startWith?: keyof typeof serviceNames }) {
+function HostedWorkload({ agent, startWith, questions }: { agent: boolean; startWith?: keyof typeof serviceNames; questions: ReactNode }) {
   const [route, setRoute] = useState<"tools" | "api" | "local">(startWith === "cloud" ? "api" : startWith === "workstation" ? "local" : "tools");
   const [traffic, setTraffic] = useState(1);
   const [team, setTeam] = useState("small");
@@ -274,11 +274,12 @@ function HostedWorkload({ agent, startWith }: { agent: boolean; startWith?: keyo
           </details>
         </div>
       </>}
+      {questions}
     </div>
   </>;
 }
 
-function BatchWorkload({ training }: { training: boolean }) {
+function BatchWorkload({ training, questions }: { training: boolean; questions: ReactNode }) {
   const [load, setLoad] = useState<"occasional" | "routine" | "burst">(training ? "occasional" : "routine");
   const [deadline, setDeadline] = useState<"session" | "overnight" | "flexible">("overnight");
   const [gpuIndex, setGpuIndex] = useState(0);
@@ -357,11 +358,12 @@ function BatchWorkload({ training }: { training: boolean }) {
         {estimate && <p className={styles.note}>Storage and transfers are additional.</p>}
         {!local && <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
       </div>
+      {questions}
     </div>
   </>;
 }
 
-function OpenModelWorkload({ startOnsite }: { startOnsite: boolean }) {
+function OpenModelWorkload({ startOnsite, questions }: { startOnsite: boolean; questions: ReactNode }) {
   const [onsite, setOnsite] = useState(startOnsite);
   const [usage, setUsage] = useState<"regular" | "occasional" | "shared">("regular");
   const [parameters, setParameters] = useState(8);
@@ -427,11 +429,12 @@ function OpenModelWorkload({ startOnsite }: { startOnsite: boolean }) {
         {!local && !suitableGpus.length && <p className={styles.note}>This starting memory estimate is above the capacity of the GPUs shown in the rate table.</p>}
         {!local && <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
       </div>
+      {questions}
     </div>
   </>;
 }
 
-export default function ComputePlanner({ listings }: { listings: GpuListing[] }) {
+export default function ComputePlanner({ listings, inquirySlotRef }: { listings: GpuListing[]; inquirySlotRef: Ref<HTMLDivElement> }) {
   const [workload, setWorkload] = useState<Workload>("rates");
   const [showAudit, setShowAudit] = useState(false);
   const [description, setDescription] = useState("");
@@ -472,6 +475,8 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
   const plannedTask = written ? written.task ?? "rates" : workload;
   const refinableTask = written?.service === "workstation" && (written.task === "renders" || written.task === "training")
     ? undefined : written?.task;
+  const questions = <div className={styles.resultInquirySlot} ref={inquirySlotRef} />;
+  const guidedQuestions = showAudit || written ? null : questions;
 
   return (
     <section id="planner" className={styles.computePlanner} aria-labelledby="planner-heading">
@@ -488,9 +493,9 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
       </div>
       <fieldset className={styles.plannerState} hidden={showAudit || !!written} disabled={showAudit || !!written} aria-label="Task choices and recommendation">
         {workload === "rates" && <DefaultPrices />}
-        {(workload === "documents" || workload === "agent") && <HostedWorkload key={`${workload}-${startWith}`} agent={workload === "agent"} startWith={startWith} />}
-        {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} />}
-        {workload === "model" && <OpenModelWorkload key={startWith} startOnsite={startWith === "workstation"} />}
+        {(workload === "documents" || workload === "agent") && <HostedWorkload key={`${workload}-${startWith}`} agent={workload === "agent"} startWith={startWith} questions={guidedQuestions} />}
+        {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} questions={guidedQuestions} />}
+        {workload === "model" && <OpenModelWorkload key={startWith} startOnsite={startWith === "workstation"} questions={guidedQuestions} />}
       </fieldset>
       <div className={styles.plannerProject}>
         <div className={styles.plannerOr}>OR</div>
@@ -522,6 +527,7 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
             taskSelect.current?.focus();
           }}>Add details for an estimate ↗</button>
         </div>}
+        {questions}
       </div>}
       <div className={styles.plannerUploadOption}>
         <div className={styles.plannerOr}>OR</div>
@@ -545,7 +551,8 @@ export default function ComputePlanner({ listings }: { listings: GpuListing[] })
             Back to {written ? "your recommendation" : workload === "rates" ? "cloud pricing" : "your estimate"}
           </button>
         </div>
-        <AuditTool listings={listings} studio studioUploadRef={billInput} onStudioUpload={openAudit} />
+        <AuditTool listings={listings} studio studioUploadRef={billInput} onStudioUpload={openAudit}
+          studioInquiry={showAudit ? questions : null} />
         <div id="audit-results-portal" />
       </div>
     </section>
