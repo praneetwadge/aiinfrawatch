@@ -80,7 +80,7 @@
 .toolsCard { background: #e3e8dc; border-color: #cdd5c6; }
 .servicePair h2 { margin: 0 0 8px; font-size: clamp(26px, 3.2vw, 39px); }
 .servicePair p { color: #4d4c40; font-size: 14px; max-width: 48ch; }
-.planningSection { padding-block: clamp(15px, 3vw, 30px) clamp(22px, 4vw, 46px); }
+.planningSection { background: #e1e8e6; padding-block: clamp(15px, 3vw, 30px) clamp(22px, 4vw, 46px); }
 .computePlanner {
   --planner-paper: #fcfaf5;
   --planner-soft: #f0ece2;
