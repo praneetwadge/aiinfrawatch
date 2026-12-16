@@ -131,6 +131,12 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
             <li>OpenAI</li>
             <li>Claude</li>
             <li>Gemini</li>
+            <li>Grok</li>
+            <li>Meta Llama</li>
+            <li>Amazon Bedrock</li>
+            <li>Amazon Q Developer</li>
+            <li>Microsoft Copilot Studio</li>
+            <li>Microsoft Foundry</li>
             <li><Image src="/tool-n8n.svg" width={480} height={96} alt="n8n" unoptimized /></li>
             <li><Image src="/tool-hugging-face.png" width={1926} height={512} alt="Hugging Face" sizes="130px" /></li>
           </ul>
