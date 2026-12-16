@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
       monthly_spend: "Not provided",
       stack: data.offering ?? null,
       workload: data.workload,
-      notes: ["Studio inquiry", data.budget && `Budget: ${data.budget}`, data.context && `Estimate: ${data.context}`].filter(Boolean).join("\n"),
+      notes: ["Studio inquiry", data.budget && `Budget: ${data.budget}`, data.context && `Planner: ${data.context}`].filter(Boolean).join("\n"),
       source: "cost-audit",
     };
   } else {

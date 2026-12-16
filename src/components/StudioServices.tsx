@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { GpuListing } from "@/lib/market-helpers";
+import { studioInquiryFormId } from "@/lib/studio-inquiry";
 import ComputePlanner, { serviceNames, workstationBudgets, workstationImages } from "./ComputePlanner";
 import styles from "@/app/studio.module.css";
 
@@ -48,16 +49,33 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const description = String(fields.get("description") ?? "").trim();
+    const plannedWorkload = String(fields.get("plannedWorkload") ?? "");
+    if (!description && !plannedWorkload) {
+      setStatus("Choose a workload or add a project description in the planner.");
+      document.getElementById("project-description")?.focus();
+      return;
+    }
     submitting.current = true;
     setPending(true);
     setStatus("");
-    const form = event.currentTarget;
-    const fields = new FormData(form);
+    const recommendation = fields.get("recommendation");
+    const estimate = fields.get("estimate");
+    const context = [description && plannedWorkload, fields.get("plannerChoices"), recommendation, estimate].filter(Boolean).join(" · ");
     try {
       const response = await fetch("/api/audit-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "studio-inquiry", email: fields.get("email"), workload: fields.get("workload") }),
+        body: JSON.stringify({
+          source: "studio-inquiry",
+          email: fields.get("email"),
+          workload: description || plannedWorkload,
+          offering: fields.get("offering") ?? (plannedWorkload === "Cloud bill review" ? "Cloud" : undefined),
+          budget: fields.get("budget") ?? undefined,
+          context: context || undefined,
+        }),
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || "Unable to send your inquiry. Please try again.");
@@ -73,17 +91,6 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
   }
 
   return <>
-    <section className={styles.planningSection} aria-label="Services and workload planner">
-      <div className={styles.wrap}>
-        <ul className={styles.serviceOverview} role="list">
-          <li><strong>{serviceNames.workstation}</strong><span>Own a machine built for the work you run locally.</span></li>
-          <li><strong>{serviceNames.cloud}</strong><span>Rent GPU capacity or set up a hosted model.</span></li>
-          <li><strong>{serviceNames.tools}</strong><span>Give your team a working AI setup in the apps you use.</span></li>
-        </ul>
-        <ComputePlanner listings={listings} />
-      </div>
-    </section>
-
     <section id="workstations" className={styles.services}>
       <div className={styles.wrap} id="services">
         <h2>{serviceNames.workstation}</h2>
@@ -105,42 +112,46 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
       </div>
     </section>
 
-    <section id="cloud" className={styles.infrastructure}>
+    <div className={styles.servicePairSection}>
       <div className={styles.wrap}>
-        <h2>{serviceNames.cloud}</h2>
-        <p className={styles.intro}>We help teams choose between managed APIs, open-weight models on private cloud GPUs, and shared systems on site.</p>
+        <div className={styles.servicePair}>
+          <section id="cloud" className={styles.cloudCard}>
+            <h2>{serviceNames.cloud}</h2>
+            <p>Find GPU capacity, deploy open-weight models or connect to a managed model API.</p>
+            <ul className={styles.toolBrands} aria-label="Example cloud providers and infrastructure tools" role="list">
+              <li><Image src="/cloud-runpod.svg" width={419} height={93} alt="Runpod" unoptimized /></li>
+              <li><Image src="/cloud-kubernetes.svg" width={447} height={116} alt="Kubernetes" unoptimized /></li>
+              <li>Amazon Web Services</li>
+              <li>Microsoft Azure</li>
+              <li>Google Cloud</li>
+              <li>Lambda</li>
+            </ul>
+          </section>
+          <section id="ai-tools" className={styles.toolsCard}>
+            <h2>{serviceNames.tools}</h2>
+            <p>Set up assistants and automations that work in the apps your team already uses.</p>
+            <ul className={styles.toolBrands} aria-label="Examples of tools we configure" role="list">
+              <li><Image src="/tool-n8n.svg" width={480} height={96} alt="n8n" unoptimized /></li>
+              <li><Image src="/tool-hugging-face.png" width={1926} height={512} alt="Hugging Face" sizes="108px" /></li>
+              <li>OpenAI</li>
+              <li>Claude</li>
+              <li>Gemini</li>
+              <li>Grok</li>
+              <li>Meta Llama</li>
+              <li>Amazon Bedrock</li>
+              <li>Amazon Q Developer</li>
+              <li>Microsoft Copilot Studio</li>
+              <li>Microsoft Foundry</li>
+            </ul>
+          </section>
+        </div>
         {children}
       </div>
-    </section>
+    </div>
 
-    <section className={styles.toolSetup} id="ai-tools">
+    <section className={styles.planningSection} aria-label="Workload planner">
       <div className={styles.wrap}>
-        <div>
-          <h2>{serviceNames.tools}</h2>
-          <p>Get a working setup for a job you repeat. We choose and configure off-the-shelf tools, connect them to the apps you use and show you how to run the workflow yourself.</p>
-          <ul className={styles.useCases}>
-            <li>Set up a research or writing assistant around your sources and templates.</li>
-            <li>Give your team an AI assistant that can search approved project documents.</li>
-            <li>Configure an agent to draft weekly updates and hand them to you for review.</li>
-          </ul>
-        </div>
-        <figure className={styles.workflowFigure}>
-          <Image src="/studio-workflow.jpg" width={1200} height={800} sizes="(min-width: 760px) 50vw, 95vw" alt="" />
-          <figcaption>Tools we can configure</figcaption>
-          <ul className={styles.toolBrands} aria-label="Examples of tools we configure" role="list">
-            <li>OpenAI</li>
-            <li>Claude</li>
-            <li>Gemini</li>
-            <li>Grok</li>
-            <li>Meta Llama</li>
-            <li>Amazon Bedrock</li>
-            <li>Amazon Q Developer</li>
-            <li>Microsoft Copilot Studio</li>
-            <li>Microsoft Foundry</li>
-            <li><Image src="/tool-n8n.svg" width={480} height={96} alt="n8n" unoptimized /></li>
-            <li><Image src="/tool-hugging-face.png" width={1926} height={512} alt="Hugging Face" sizes="130px" /></li>
-          </ul>
-        </figure>
+        <ComputePlanner listings={listings} />
       </div>
     </section>
 
@@ -148,15 +159,13 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
       <div className={styles.wrap}>
         <div>
           <h2>Discuss your project.</h2>
-          <p className={styles.lead}>Tell us what you need to run or what you want to automate, and we’ll recommend a setup by email.</p>
+          <p className={styles.lead}>Leave your email and we’ll follow up on your plan.</p>
         </div>
         <div>
-          {!sent && <form className={styles.form} onSubmit={submit}>
+          {!sent && <form id={studioInquiryFormId} className={styles.form} onSubmit={submit}>
             <fieldset disabled={pending}>
               <label className={styles.field}>Email <input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-              <label className={styles.field}>Tell us about your project
-                <textarea name="workload" rows={4} maxLength={1500} placeholder="What are you building? Include a budget if you have one." required />
-              </label>
+              <p className={styles.note}>Your project description and planner choices go with your inquiry.</p>
               <button type="submit" className={styles.action}>{pending ? "Sending…" : "Send inquiry ↗"}</button>
             </fieldset>
           </form>}
