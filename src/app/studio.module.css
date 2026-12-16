@@ -33,7 +33,7 @@
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-.site h1, .site h2, .workstationCard h3, .ownership h3, .detailBody > h3 {
+.site h1, .site h2, .workstationCard h3 {
   font-family: var(--font-serif);
   font-weight: 400;
   line-height: 1.08;
@@ -73,12 +73,74 @@
 .imageNote { color: #625e53; margin: 9px 0 20px; font-size: 12px; }
 .services { background: #eee8dc; }
 .infrastructure { background: var(--paper); border-top: 1px solid var(--line); }
-.detailBody { background: #fffdf7; padding: clamp(12px, 2vw, 22px); border: 1px solid var(--line); margin-bottom: 12px; }
-.detailBody > p { margin: 8px 0 12px; }
-.cloudComparison { display: grid; gap: 16px; align-items: start; margin-bottom: 8px; }
-.ownership { display: grid; gap: 14px 38px; border-top: 1px solid var(--line); padding-top: 20px; }
-.ownership h3, .detailBody > h3 { font-size: 26px; margin-bottom: 8px; }
-.ownership > div:first-child { max-width: 37ch; }
+.computePlanner {
+  --planner-paper: #fcfaf5;
+  --planner-soft: #f0ece2;
+  --planner-green: #263a2d;
+  --planner-light: #fcfaf3;
+  --planner-padding: clamp(14px, 3vw, 28px);
+  max-width: 880px;
+  margin-bottom: 20px;
+  overflow: hidden;
+  background: var(--planner-paper);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.plannerHeader { padding: 20px var(--planner-padding) 16px; border-bottom: 1px solid var(--line); }
+.plannerHeader h3, .plannerHeading h4, .plannerRecommendation :is(h3, h4) {
+  font: 400 clamp(23px, 3.7vw, 30px)/1.12 var(--font-serif);
+  letter-spacing: -.035em;
+}
+.plannerHeader h3 { font-size: clamp(27px, 4.6vw, 42px); }
+.plannerEntry, .plannerFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px 16px; }
+.plannerEntry { margin-top: 14px; }
+.plannerFields { padding: 12px var(--planner-padding); }
+.plannerBody .plannerFields { padding-inline: 0; }
+.plannerField, .plannerUpload { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: 12px; color: #515a4c; }
+.plannerField :is(select, input), .plannerUploadButton {
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--planner-soft);
+  color: var(--ink);
+  font: 600 16px/1.25 var(--font-sans);
+}
+.plannerUploadButton { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--planner-paper); text-align: left; }
+.plannerUploadButton:hover { background: var(--planner-soft); }
+.plannerUploadNote { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 11px; }
+.plannerUploadNote .textAction { min-height: 30px; padding-block: 3px; font-size: inherit; }
+.plannerBody, .plannerAudit { padding: 12px var(--planner-padding) 16px; }
+.plannerHeading { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
+.plannerHeading p { color: #515a4c; font-size: 12px; }
+.plannerAudit .plannerHeading { justify-content: space-between; margin-bottom: 8px; }
+.plannerRecommendation {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 15px var(--planner-padding) 17px;
+  background: var(--planner-green);
+  color: var(--planner-light);
+}
+.plannerRecommendation p { color: #d4dfd0; font-size: 13px; }
+.plannerRecommendation h3, .plannerRecommendation h4 { margin-block: 4px 6px; }
+.plannerRecommendation .plannerKicker { font: 500 10px/1.4 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
+.plannerPrice { border-left: 1px solid #6c7c6d; padding-left: 14px; }
+.plannerPrice strong { display: block; font: 400 clamp(21px, 4vw, 31px)/1.16 var(--font-serif); letter-spacing: -.035em; white-space: nowrap; }
+.plannerPrice small { color: #d4dfd0; font-size: 11px; }
+.plannerTable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
+.plannerTable :is(th, td) { padding-block: 7px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+.plannerTable th { text-align: left; font-weight: 600; }
+.plannerTable th[scope="row"] { padding-right: 8px; }
+.plannerTable td { text-align: right; font-variant-numeric: tabular-nums; }
+.plannerTable small { display: block; color: #515a4c; font-size: 11px; font-weight: 400; }
+.plannerTable small a { text-decoration: underline; text-underline-offset: 2px; }
+.plannerGroup th { color: #515a4c; letter-spacing: .07em; text-transform: uppercase; font-size: 10px; padding-top: 11px; }
+.plannerBody > .note { margin-top: 10px; }
+.plannerDiscuss { display: inline-block; margin-top: 12px; color: var(--accent); text-decoration: underline; text-underline-offset: 4px; font-size: 13px; font-weight: 600; }
+.plannerSrOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .billUpload { display: grid; gap: 4px; color: #5b574d; }
 .billUpload input { width: 100%; min-width: 0; font-size: 13px; }
 .billUpload input::file-selector-button {
@@ -94,7 +156,6 @@
 .textAudit { margin-top: 12px; font-size: 13px; }
 .textAudit summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .textAudit[open] summary { margin-bottom: 4px; }
-.auditResults { margin-top: 14px; }
 .toolSetup { background: #e3e8dc; border-block: 1px solid #cdd5c6; }
 .toolSetup .wrap { display: grid; gap: 18px 48px; align-items: center; }
 .toolSetup p { max-width: 56ch; }
@@ -107,21 +168,9 @@
 .toolBrands img { display: block; width: auto; max-width: 108px; height: auto; max-height: 24px; object-fit: contain; }
 .modelFilter { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 13px; }
 .modelFilter input { accent-color: var(--accent); }
-.rateList a { text-decoration: underline; text-underline-offset: 2px; }
-.sizingFields { display: grid; gap: 12px; }
-.plannerResult { margin-block: 13px 8px; border-block: 1px solid var(--line); padding-block: 11px; }
-.plannerModes { display: flex; flex-wrap: wrap; gap: 4px 16px; border: 0; margin: 10px 0 14px; }
-.plannerModes legend { margin-bottom: 5px; font-size: 13px; font-weight: 600; }
-.plannerModes label { display: inline-flex; align-items: center; min-height: 32px; gap: 6px; font-size: 14px; }
-.plannerModes input { accent-color: var(--accent); }
-.cloudFields { display: grid; gap: 12px 16px; align-items: end; }
-.rateList { list-style: none; margin-top: 14px; border-top: 1px solid var(--line); }
-.rateList li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.rateList small { display: block; color: #555449; }
-.auditResults:empty { display: none; }
-.auditSummary { border-top: 1px solid var(--line); padding-top: 12px; }
-.auditSummary h3 { font: 400 24px/1.2 var(--font-serif); margin-bottom: 5px; }
-.auditSummary .note { margin-top: 6px; }
+.auditSummary { margin-top: 14px; }
+.auditSummary .plannerRecommendation { margin-inline: calc(-1 * var(--planner-padding)); }
+.auditBreakdown > p { margin-top: 8px; }
 .form fieldset { border: 0; min-width: 0; }
 .field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
 .field input, .field select, .field textarea {
@@ -133,10 +182,6 @@
   font: 16px var(--font-sans);
   min-height: 42px;
 }
-.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-block: 1px solid var(--line); padding: 12px 0; margin: 15px 0; }
-.metrics dt { color: #5b574d; font-size: 11px; }
-.metrics dd { font: 400 clamp(14px, 2.4vw, 20px)/1.3 var(--font-body); margin-top: 3px; }
-.ownership .note { margin-top: 6px; }
 .textAction, .links a, .note a { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
 .textAction { border: 0; background: transparent; padding: 8px 0; min-height: 40px; font-size: 13px; font-weight: 600; text-align: left; }
 .note { font-size: 12px; color: #5b574d; }
@@ -154,17 +199,14 @@
 @media (min-width: 760px) {
   .wrap { width: min(1200px, calc(100% - 80px)); }
   .workstationGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cloudComparison, .toolSetup .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ownership { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .toolSetup .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .inquiry .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 }
 @media (min-width: 900px) {
   .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 44px; }
 }
-@media (min-width: 560px) {
-  .cloudFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sizingFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (max-width: 540px) {
   .header nav { gap: 6px 13px; }
+  .plannerRecommendation { grid-template-columns: 1fr; }
+  .plannerPrice { border-left: 0; border-top: 1px solid #6c7c6d; padding: 8px 0 0; }
 }

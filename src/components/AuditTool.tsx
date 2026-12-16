@@ -37,6 +37,8 @@ const SETUP_OPTIONS: { value: Situation; label: string }[] = [
 
 interface AuditToolProps {
   studio?: boolean;
+  studioUploadRef?: React.RefObject<HTMLInputElement>;
+  onStudioUpload?: () => void;
   listings: GpuListing[];
   // Compact mode: renders a single-row prefilled calculator (GPU + count +
   // hours + savings number) for use inside the /market-data hero stat strip.
@@ -691,21 +693,35 @@ function ResultSection({ r, family, gpuCount, hours, situation, workload, label,
     const baselineLabel = billActualSpend != null ? "Effective rate from bill" : "Estimated provider-category rate";
     const benchmark = `${floorProviderLabel} · ${recommendation.region} · ${recommendation.pricing_type}`;
     const hasBenchmark = family !== "other";
+    const nextStep = sizingSuspect || !hasBenchmark ? "Confirm your GPU usage first" :
+      savings != null && savings > 0 ? "Benchmark the lower-cost option" : "Use your current rate as the baseline";
     return (
       <section className={studioStyles.auditSummary} aria-label="Audit result" aria-live="polite">
-        <h3>{isDemoState ? "Example audit" : "Audit results"}</h3>
-        <p>{gpuCount} × {family === "other" ? "GPU (model unconfirmed)" : family} · {hours} hours/month · {workloadLabel}</p>
+        <div className={studioStyles.plannerRecommendation}>
+          <div>
+            <p className={studioStyles.plannerKicker}>{isDemoState ? "Example audit" : "Recommended next step"}</p>
+            <h3>{nextStep}</h3>
+            <p>{gpuCount} × {family === "other" ? "GPU (model unconfirmed)" : family} · {hours} hours/month · {workloadLabel}</p>
+          </div>
+          {billActualSpend != null && <div className={studioStyles.plannerPrice}>
+            <strong>{fmtMoney(billActualSpend)}</strong><small>Billed GPU compute per month</small>
+          </div>}
+        </div>
+        <div className={studioStyles.auditBreakdown}>
         {hasBenchmark ? <>
-          <dl className={studioStyles.metrics}>
-            <div><dt>{baselineLabel}</dt><dd>{currentRatePerHour == null ? "Unavailable" : `${fmtP(currentRatePerHour)}/hr`}</dd></div>
-            <div><dt>Observed alternative</dt><dd>{fmtP(floorRatePerHour)}/hr</dd></div>
-            <div><dt>Alternative compute</dt><dd>{fmtMoney(recommendedMonthly)}/mo</dd></div>
-          </dl>
+          <table className={studioStyles.plannerTable} aria-label="GPU bill comparison">
+            <tbody>
+              <tr><th scope="row">{baselineLabel}</th><td>{currentRatePerHour == null ? "Unavailable" : `${fmtP(currentRatePerHour)}/hr`}</td></tr>
+              <tr><th scope="row">Observed alternative</th><td>{fmtP(floorRatePerHour)}/hr</td></tr>
+              <tr><th scope="row">Alternative compute</th><td>{fmtMoney(recommendedMonthly)}/mo</td></tr>
+            </tbody>
+          </table>
           {sizingSuspect && <p>Confirm the GPU count and hours before using these estimates.</p>}
           {!sizingSuspect && savings != null && <p>Estimated difference at the same GPU-hours is <strong>{fmtMoney(savings)}/mo</strong> before fees.</p>}
           <p className={studioStyles.note}>{benchmark}. Check GPU variant, capacity and pricing terms before switching. Rates are per GPU-hour.</p>
         </> : <p>Confirm the GPU model before comparing rates with other providers.</p>}
         {isDemoState && <p className={studioStyles.note}>Sample workload using market listings.</p>}
+        </div>
       </section>
     );
   }
@@ -878,7 +894,7 @@ function buildDemoRow(listings: GpuListing[]): WorkloadRow {
   });
 }
 
-export default function AuditTool({ listings, compact = false, studio = false }: AuditToolProps) {
+export default function AuditTool({ listings, compact = false, studio = false, studioUploadRef, onStudioUpload }: AuditToolProps) {
   // ── sessionStorage helpers (all access client-side only; skipped entirely
   // in compact mode — a hero-tile instance must never read or clobber the
   // full-page audit tool's persisted state) ─────────────────────────────────
@@ -1081,6 +1097,7 @@ export default function AuditTool({ listings, compact = false, studio = false }:
 
   const handleFileSelect = async (file: File | undefined) => {
     if (!file) return;
+    onStudioUpload?.();
     setBillFileName(file.name); setBillFile(file);
     setBillExtracted(null); setBillExtractError(null);
     setActiveTab("bill"); setManualTouched(true);
@@ -1207,6 +1224,19 @@ export default function AuditTool({ listings, compact = false, studio = false }:
 
   return (
     <div>
+      {studioUploadRef && <input
+        ref={studioUploadRef}
+        type="file"
+        aria-label="Upload a cloud bill"
+        accept=".csv,.pdf"
+        disabled={billExtracting}
+        hidden
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          void handleFileSelect(file);
+        }}
+      />}
 
       {/* ── Input card ── */}
       <div style={{ marginBottom: studio ? 0 : 16 }}>
@@ -1220,7 +1250,7 @@ export default function AuditTool({ listings, compact = false, studio = false }:
                 <span style={{ ...MONO, fontSize: 13, color: "var(--green)" }}>✓</span>
                 <span style={{ ...SANS, fontSize: 14, color: "var(--text-primary)", fontWeight: 500 }}>{billFileName}</span>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto" }}>
-                  <label style={{ ...SANS, fontSize: 12, color: "var(--blue)", cursor: "pointer", textDecoration: "underline" }}>
+                  {!studioUploadRef && <label style={{ ...SANS, fontSize: 12, color: "var(--blue)", cursor: "pointer", textDecoration: "underline" }}>
                     <input
                       type="file"
                       accept={studio ? ".csv,.pdf" : ".csv,.pdf,.xlsx,.xls"}
@@ -1229,7 +1259,7 @@ export default function AuditTool({ listings, compact = false, studio = false }:
                       onChange={(e) => handleFileSelect(e.target.files?.[0])}
                     />
                     Upload a different bill
-                  </label>
+                  </label>}
                   <button
                     type="button"
                     disabled={billExtracting}
@@ -1252,7 +1282,7 @@ export default function AuditTool({ listings, compact = false, studio = false }:
                   <span style={{ ...SANS, fontSize: 13, color: "var(--text-muted)" }}>Reading your bill…</span>
                 ) : billExtracted ? (
                   <span style={{ ...SANS, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                    <strong style={{ color: "var(--green)" }}>Your bill:</strong>{" "}
+                    <strong style={{ color: "var(--green)" }}>{studio ? "GPU charges found:" : "Your bill:"}</strong>{" "}
                     {billExtracted.provider} · {billExtracted.family} · {billExtracted.gpuCount} GPU{billExtracted.gpuCount !== 1 ? "s" : ""} · ${billExtracted.monthlySpend.toLocaleString()}/mo
                     {billExtracted.confidence !== "high" && (
                       <span style={{ color: "var(--text-muted)" }}> (best guess — double-check below)</span>
@@ -1268,7 +1298,7 @@ export default function AuditTool({ listings, compact = false, studio = false }:
           ) : (
             /* ── Text input state (default) ── */
             <div>
-              {studio && (
+              {studio && !studioUploadRef && (
                 <label className={studioStyles.billUpload}>
                   <input type="file" aria-label="Upload a cloud bill" accept=".csv,.pdf" onChange={event => handleFileSelect(event.target.files?.[0])} />
                   <small>PDF or CSV</small>

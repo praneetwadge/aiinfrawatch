@@ -2,9 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import AuditTool from "./AuditTool";
 import type { GpuListing } from "@/lib/market-helpers";
-import { CloudWorkloadPlanner, LocalModelSizing } from "./WorkloadTools";
+import ComputePlanner, { workstationBudgets } from "./ComputePlanner";
 import styles from "@/app/studio.module.css";
 
 const collections = [
@@ -12,19 +11,19 @@ const collections = [
     name: "Essential", image: "/studio-essential.jpg", alt: "Compact graphite workstation",
     detail: "A compact workstation for one desk.",
     uses: ["Prototype with smaller local models", "Generate images and run creative plug-ins", "Develop and test GPU workflows"],
-    budget: "$3,500–$5,500",
+    budget: workstationBudgets.Essential,
   },
   {
     name: "Performance", image: "/studio-workstation.jpg", alt: "Graphite tower workstation",
     detail: "A tower with room for sustained GPU work.",
     uses: ["Run larger models locally", "Render 3D scenes and process video", "Fine-tune smaller models or run batch jobs"],
-    budget: "$7,000–$12,000",
+    budget: workstationBudgets.Performance,
   },
   {
     name: "Studio", image: "/studio-shared.jpg", alt: "Tall silver workstation",
     detail: "A configurable system for studios and labs.",
     uses: ["Work with large scenes or model pipelines", "Run simulation and robotics workloads", "Share GPU capacity across a team"],
-    budget: "Custom quote",
+    budget: workstationBudgets.Studio,
   },
 ];
 
@@ -92,7 +91,6 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
           ))}
         </div>
         <p className={styles.imageNote}>Planning ranges in USD. Final quotes cover parts, assembly, setup and agreed support.</p>
-        <LocalModelSizing />
       </div>
     </section>
 
@@ -100,15 +98,7 @@ export default function StudioServices({ listings, children }: { listings: GpuLi
       <div className={styles.wrap}>
         <h2>Cloud &amp; infrastructure</h2>
         <p className={styles.intro}>We help teams choose between managed APIs, open-weight models on private cloud GPUs, and shared systems on site.</p>
-        <div className={styles.cloudComparison}>
-          <CloudWorkloadPlanner listings={listings} />
-          <section id="audit" className={styles.detailBody} aria-labelledby="bill-heading">
-            <h3 id="bill-heading">Check an existing bill</h3>
-            <p>Upload a cloud bill to compare your effective GPU rate with observed prices.</p>
-            <AuditTool listings={listings} studio />
-            <div id="audit-results-portal" className={styles.auditResults} />
-          </section>
-        </div>
+        <ComputePlanner listings={listings} />
         {children}
       </div>
     </section>
