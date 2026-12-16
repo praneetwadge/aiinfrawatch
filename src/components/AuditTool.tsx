@@ -40,6 +40,7 @@ interface AuditToolProps {
   studioUploadRef?: React.RefObject<HTMLInputElement>;
   studioInquiry?: React.ReactNode;
   onStudioUpload?: () => void;
+  onStudioClearBill?: () => void;
   listings: GpuListing[];
   // Compact mode: renders a single-row prefilled calculator (GPU + count +
   // hours + savings number) for use inside the /market-data hero stat strip.
@@ -895,7 +896,7 @@ function buildDemoRow(listings: GpuListing[]): WorkloadRow {
   });
 }
 
-export default function AuditTool({ listings, compact = false, studio = false, studioUploadRef, onStudioUpload, studioInquiry }: AuditToolProps) {
+export default function AuditTool({ listings, compact = false, studio = false, studioUploadRef, onStudioUpload, onStudioClearBill, studioInquiry }: AuditToolProps) {
   // ── sessionStorage helpers (all access client-side only; skipped entirely
   // in compact mode — a hero-tile instance must never read or clobber the
   // full-page audit tool's persisted state) ─────────────────────────────────
@@ -994,7 +995,7 @@ export default function AuditTool({ listings, compact = false, studio = false, s
     };
   }, [hasText, parsed, firstRow]);
 
-  const showGuard = committed && activeTab === "describe" && hasText && !primarySnapshot.hasFamily;
+  const showGuard = !studioUploadRef && committed && activeTab === "describe" && hasText && !primarySnapshot.hasFamily;
 
   const manualResults = useMemo(() =>
     rows.map(row => ({
@@ -1017,7 +1018,7 @@ export default function AuditTool({ listings, compact = false, studio = false, s
   // Explicit run: results wait for the "Run Cost Audit" button (committed).
   // Typing sets committed=false immediately, so a stale result can't sit on
   // screen next to text it no longer matches.
-  const showTextResult   = !compact && activeTab === "describe" && hasText && committed && !showGuard && !!primaryResult;
+  const showTextResult   = !compact && !studioUploadRef && activeTab === "describe" && hasText && committed && !showGuard && !!primaryResult;
   const showManualResult = compact && rows.length > 0 && manualResults.some(r => !!r.result);
   const showUploadResult = !compact && activeTab === "bill" && hasUpload;
   const showResult       = showTextResult || showManualResult || showUploadResult;
@@ -1128,10 +1129,14 @@ export default function AuditTool({ listings, compact = false, studio = false, s
       if (json.success && json.data) {
         setBillExtracted(json.data);
       } else if (json.error === "no_gpu_found") {
-        setBillExtractError("No GPU line items found — try describing your setup as text.");
+        setBillExtractError(studioUploadRef
+          ? "No GPU line items found. Use “Describe your project or current setup” to tell us what you’re running."
+          : "No GPU line items found — try describing your setup as text.");
       } else {
         if (json.detail) console.error("[extract-bill]", json.error, json.detail);
-        setBillExtractError("Could not read this file — try a CSV export or describe as text.");
+        setBillExtractError(studioUploadRef
+          ? "Could not read this file. Try another PDF or a CSV export."
+          : "Could not read this file — try a CSV export or describe as text.");
       }
     } catch {
       setBillExtractError("Network error — try again.");
@@ -1228,7 +1233,7 @@ export default function AuditTool({ listings, compact = false, studio = false, s
       {studioUploadRef && <input
         ref={studioUploadRef}
         type="file"
-        aria-label="Upload a cloud bill"
+        aria-label="Upload your bill"
         accept=".csv,.pdf"
         disabled={billExtracting}
         hidden
@@ -1267,6 +1272,7 @@ export default function AuditTool({ listings, compact = false, studio = false, s
                     onClick={() => {
                       setBillFileName(null); setBillFile(null); setBillExtracted(null); setBillExtractError(null);
                       setActiveTab("describe");
+                      onStudioClearBill?.();
                     }}
                     style={{ ...SANS, fontSize: 12, color: "var(--text-muted)", background: "none", border: "none", cursor: "pointer", padding: 0, textDecoration: "underline" }}
                   >
@@ -1296,10 +1302,10 @@ export default function AuditTool({ listings, compact = false, studio = false, s
                 )}
               </div>
             </div>
-          ) : (
+          ) : !studioUploadRef && (
             /* ── Text input state (default) ── */
             <div>
-              {studio && !studioUploadRef && (
+              {studio && (
                 <label className={studioStyles.billUpload}>
                   <input type="file" aria-label="Upload a cloud bill" accept=".csv,.pdf" onChange={event => handleFileSelect(event.target.files?.[0])} />
                   <small>PDF or CSV</small>
@@ -1336,7 +1342,7 @@ export default function AuditTool({ listings, compact = false, studio = false, s
         </div>
       )}
 
-      {studio && committed && activeTab === "describe" && hasText && !showGuard && !primaryResult && (
+      {studio && !studioUploadRef && committed && activeTab === "describe" && hasText && !showGuard && !primaryResult && (
         <p role="status">Current comparison rates for this GPU are unavailable.</p>
       )}
 

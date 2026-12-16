@@ -447,14 +447,12 @@ export default function ComputePlanner({ listings, inquirySlotRef }: { listings:
   const router = useRouter();
 
   useEffect(() => {
-    function openLinkedPanel() {
-      const { hash } = window.location;
-      if (hash === "#audit") setShowAudit(true);
-      if (hash === "#market") router.replace("/market-data");
+    function openLegacyMarketLink() {
+      if (window.location.hash === "#market") router.replace("/market-data");
     }
-    openLinkedPanel();
-    window.addEventListener("hashchange", openLinkedPanel);
-    return () => window.removeEventListener("hashchange", openLinkedPanel);
+    openLegacyMarketLink();
+    window.addEventListener("hashchange", openLegacyMarketLink);
+    return () => window.removeEventListener("hashchange", openLegacyMarketLink);
   }, [router]);
 
   useEffect(() => {
@@ -463,6 +461,11 @@ export default function ComputePlanner({ listings, inquirySlotRef }: { listings:
 
   function openAudit() {
     setShowAudit(true);
+  }
+
+  function returnToPlanner() {
+    setShowAudit(false);
+    uploadButton.current?.focus();
   }
 
   function pickTask(task: Workload, service?: keyof typeof serviceNames) {
@@ -480,7 +483,7 @@ export default function ComputePlanner({ listings, inquirySlotRef }: { listings:
 
   return (
     <section id="planner" className={styles.computePlanner} aria-labelledby="planner-heading">
-      <div id="audit" className={styles.plannerHeader}>
+      <div className={styles.plannerHeader}>
         <h2 id="planner-heading">What do you want to build?</h2>
         <input type="hidden" form={studioInquiryFormId} name="plannedWorkload" value={showAudit ? "Cloud bill review" : plannedTask === "rates" ? "" : workloadOptions[plannedTask]} />
         <div className={styles.plannerEntry}>
@@ -499,9 +502,9 @@ export default function ComputePlanner({ listings, inquirySlotRef }: { listings:
       </fieldset>
       <div className={styles.plannerProject}>
         <div className={styles.plannerOr}>OR</div>
-        <label className={styles.plannerField} htmlFor="project-description">Describe your project
+        <label className={styles.plannerField} htmlFor="project-description">Describe your project or current setup
           <textarea id="project-description" name="description" form={studioInquiryFormId}
-            rows={3} maxLength={1500} value={description} placeholder="For example, draft weekly updates from our project files."
+            rows={3} maxLength={1500} value={description} placeholder="For example, one H100 for batch jobs, or a weekly report to automate."
             onChange={event => {
               setDescription(event.target.value);
               if (written) setWritten(null);
@@ -529,29 +532,24 @@ export default function ComputePlanner({ listings, inquirySlotRef }: { listings:
         </div>}
         {questions}
       </div>}
-      <div className={styles.plannerUploadOption}>
+      <div id="audit" className={styles.plannerUploadOption}>
         <div className={styles.plannerOr}>OR</div>
         <div className={styles.plannerUpload}>
           <p>Already paying for cloud?</p>
           <button ref={uploadButton} type="button" className={styles.plannerUploadButton} onClick={() => billInput.current?.click()}>
-            <FileUp size={18} aria-hidden="true" /> Upload a cloud bill
+            <FileUp size={18} aria-hidden="true" /> Upload your bill
           </button>
-          <div className={styles.plannerUploadNote}>
-            <span>PDF or CSV</span>
-            <button className={styles.textAction} type="button" aria-controls="planner-audit-panel" aria-expanded={showAudit} onClick={openAudit}>
-              Open bill audit
-            </button>
-          </div>
+          <small className={styles.plannerUploadNote}>PDF or CSV</small>
         </div>
       </div>
       <div id="planner-audit-panel" className={`${styles.plannerOutput} ${styles.plannerAudit}`} hidden={!showAudit}>
         <div className={styles.plannerHeading}>
           <h3>Cloud bill audit</h3>
-          <button type="button" className={styles.textAction} onClick={() => { setShowAudit(false); uploadButton.current?.focus(); }}>
+          <button type="button" className={styles.textAction} onClick={returnToPlanner}>
             Back to {written ? "your recommendation" : workload === "rates" ? "cloud pricing" : "your estimate"}
           </button>
         </div>
-        <AuditTool listings={listings} studio studioUploadRef={billInput} onStudioUpload={openAudit}
+        <AuditTool listings={listings} studio studioUploadRef={billInput} onStudioUpload={openAudit} onStudioClearBill={returnToPlanner}
           studioInquiry={showAudit ? questions : null} />
         <div id="audit-results-portal" />
       </div>

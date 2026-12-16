@@ -141,8 +141,7 @@
   text-align: left;
 }
 .plannerUploadButton:hover { background: #344c3b; }
-.plannerUploadNote { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 11px; }
-.plannerUploadNote .textAction { min-height: 30px; padding-block: 3px; font-size: inherit; }
+.plannerUploadNote { font-size: 11px; }
 .plannerBody, .plannerAudit { padding: 12px var(--planner-padding) 16px; }
 .plannerHeading { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
 .plannerHeading p { color: #515a4c; font-size: 12px; }
