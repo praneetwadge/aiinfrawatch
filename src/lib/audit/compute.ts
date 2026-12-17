@@ -68,6 +68,7 @@ export interface ComputedResult {
   rateCardAsOf?: string;
   currentMonthly: number | null;
   recommendedMonthly: number;
+  instanceCount: number;
   savings: number | null;
   savingsPct: number | null;
   currentRatePerHour: number | null;
@@ -78,8 +79,6 @@ export interface ComputedResult {
   hours: number;
   workloadLabel: string;
 }
-
-const byPrice = (a: GpuListing, b: GpuListing) => a.price_per_hour - b.price_per_hour;
 
 /**
  * Compares a GPU workload with the cheapest reliable market listing for the same GPU family.
@@ -94,6 +93,12 @@ export function computeResult(
   const familyListings = family === "other" ? listings : listings.filter(l => l.gpu_model.toUpperCase().includes(family));
   if (!familyListings.length) return null;
 
+  const safeGpu = gpuCount > 0 ? gpuCount : 1;
+  const safeHrs = hours > 0 ? hours : 720;
+  const gpusPerInstance = (listing: GpuListing) => listing.gpu_count || 1;
+  const instancesNeeded = (listing: GpuListing) => Math.ceil(safeGpu / gpusPerInstance(listing));
+  const capacityRate = (listing: GpuListing) => listing.price_per_hour * instancesNeeded(listing);
+  const byPrice = (a: GpuListing, b: GpuListing) => capacityRate(a) - capacityRate(b);
   const reliable = familyListings.filter(l => l.availability === "high" && l.pricing_type !== "spot");
   const preferLive = (pool: GpuListing[]) => pool.find(l => isLiveSource(l.provider)) ?? pool[0];
   const onDemand = reliable.filter(l => l.pricing_type === "on-demand").sort(byPrice);
@@ -107,17 +112,15 @@ export function computeResult(
   else if (situation === "marketplace") baselinePool = familyListings.filter(l => getMeta(l.provider).cat === "Marketplace");
   const baseline = baselinePool.filter(l => l.pricing_type === "on-demand").sort(byPrice)[0] ?? null;
 
-  const safeGpu = gpuCount > 0 ? gpuCount : 1;
-  const safeHrs = hours > 0 ? hours : 720;
   const currentMonthly = billedMonthly != null && billedMonthly > 0
     ? billedMonthly
-    : baseline ? baseline.price_per_hour * safeGpu * safeHrs : null;
+    : baseline ? capacityRate(baseline) * safeHrs : null;
 
-  const floorRatePerHour = recommendation.price_per_hour;
-  const recommendedMonthly = floorRatePerHour * safeGpu * safeHrs;
+  const floorRatePerHour = recommendation.price_per_hour / gpusPerInstance(recommendation);
+  const recommendedMonthly = capacityRate(recommendation) * safeHrs;
   const currentRatePerHour = currentMonthly != null ? currentMonthly / (safeGpu * safeHrs) : null;
 
-  const observedMax = Math.max(...familyListings.map(l => l.price_per_hour));
+  const observedMax = Math.max(...familyListings.map(l => capacityRate(l) / safeGpu));
   const sizingSuspect = currentRatePerHour != null && observedMax > 0 && currentRatePerHour > observedMax * 4;
   const savings = !sizingSuspect && currentMonthly && currentMonthly > recommendedMonthly ? currentMonthly - recommendedMonthly : null;
 
@@ -127,6 +130,7 @@ export function computeResult(
     rateCardAsOf: isLiveSource(recommendation.provider) ? undefined : getMeta(recommendation.provider).asOf ?? "unknown date",
     currentMonthly,
     recommendedMonthly,
+    instanceCount: instancesNeeded(recommendation),
     savings,
     savingsPct: currentMonthly && savings ? Math.round((savings / currentMonthly) * 100) : null,
     currentRatePerHour,

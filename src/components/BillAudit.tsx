@@ -74,7 +74,7 @@ export default function BillAudit({ bill, listings, onClear, inquiry }: {
           choices={[
             `${data.provider} · ${gpuLabel} · ${data.hoursPerMonth} h/mo`,
             result?.currentRatePerHour != null && `Current ${fmtP(result.currentRatePerHour)}/hr`,
-            result && `Alternative ${fmtP(result.floorRatePerHour)}/hr (${alternativeLabel}, ${result.recommendation.pricing_type})`,
+            result && `Alternative ${fmtMoney(result.recommendedMonthly)}/mo (${result.instanceCount} × ${fmtP(result.recommendation.price_per_hour)}/instance-hour, ${alternativeLabel})`,
           ].filter(Boolean).join(" · ")}
           estimate={data.monthlySpend > 0 ? `${fmtMoney(data.monthlySpend)} billed GPU compute per month` : undefined}
         />
@@ -95,15 +95,15 @@ export default function BillAudit({ bill, listings, onClear, inquiry }: {
                 <table className={styles.plannerTable} aria-label="GPU bill comparison">
                   <tbody>
                     <tr><th scope="row">Effective rate from bill</th><td>{result.currentRatePerHour == null ? "Unavailable" : `${fmtP(result.currentRatePerHour)}/hr`}</td></tr>
-                    <tr><th scope="row">Lowest reliable {result.isCommittedRate ? "committed" : "on-demand"} rate<small>{alternativeLabel}</small></th><td>{fmtP(result.floorRatePerHour)}/hr</td></tr>
-                    <tr><th scope="row">Same GPU-hours at that rate</th><td>{fmtMoney(result.recommendedMonthly)}/mo</td></tr>
+                    <tr><th scope="row">Alternative {result.isCommittedRate ? "committed" : "on-demand"} instance rate<small>{alternativeLabel}</small></th><td>{fmtP(result.recommendation.price_per_hour)}/hr</td></tr>
+                    <tr><th scope="row">Estimated rental cost<small>{result.instanceCount} × {result.recommendation.gpu_count || 1}-GPU instance{result.instanceCount === 1 ? "" : "s"}</small></th><td>{fmtMoney(result.recommendedMonthly)}/mo</td></tr>
                   </tbody>
                 </table>
                 {result.sizingSuspect && <p>Confirm the GPU count and hours before using these estimates.</p>}
-                {!result.sizingSuspect && result.savings != null && <p>Estimated difference at the same GPU-hours is <strong>{fmtMoney(result.savings)}/mo</strong> before fees.</p>}
+                {!result.sizingSuspect && result.savings != null && <p>Estimated difference for the same runtime is <strong>{fmtMoney(result.savings)}/mo</strong> before fees.</p>}
                 <p className={styles.note}>
                   {result.isCommittedRate ? "No reliable on-demand listing was found, so this is a 1- or 3-year committed rate. " : ""}
-                  Rates are per GPU-hour from today’s scrape. Check GPU variant, capacity and pricing terms before switching.
+                  The effective bill rate is per GPU-hour. The rental estimate includes whole instances for the required GPU count. Check GPU variant, capacity and pricing terms before switching.
                 </p>
               </>}
         </div>
