@@ -3,8 +3,9 @@ import { getMeta, isLiveSource, type GpuListing } from "@/lib/market-helpers";
 export interface PlannerGpuRate {
   name: string;
   memory: number;
-  /** USD per GPU-hour (listings must already be per-GPU, see perGpuListings). */
-  rate: number;
+  /** USD per hour for the smallest bookable instance in this listing. */
+  instanceRate: number;
+  gpuCount: number;
   provider: string;
   region: string;
   /** Month a hand-transcribed rate card was checked; absent for live API prices. */
@@ -31,7 +32,8 @@ export function plannerGpuRates(listings: GpuListing[]): PlannerGpuRate[] {
     if (!best) return [];
     const meta = getMeta(best.provider);
     return [{
-      name: gpu.name, memory: gpu.memory, rate: best.price_per_hour, provider: meta.short, region: best.region,
+      name: gpu.name, memory: gpu.memory, instanceRate: best.price_per_hour, gpuCount: best.gpu_count || 1,
+      provider: meta.short, region: best.region,
       rateCardAsOf: meta.source === "live" ? undefined : meta.asOf ?? "unknown date",
     }];
   });
