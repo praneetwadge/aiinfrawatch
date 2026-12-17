@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GpuSmallMultiples, H100SpreadChart, ProviderExplorer } from "@/components/DashboardClient";
 import { getLatestGpuListings } from "@/lib/db/queries";
+import { perGpuListings } from "@/lib/market-helpers";
 import styles from "../studio.module.css";
 
 export const revalidate = 300;
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MarketDataPage() {
-  const listings = await getLatestGpuListings({ limit: 4000 }).catch(() => []);
+  const listings = perGpuListings(await getLatestGpuListings({ limit: 4000 }).catch(() => []));
 
   return (
     <main className={styles.site}>

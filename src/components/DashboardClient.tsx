@@ -323,7 +323,7 @@ export function ProviderExplorer({ listings }: { listings: GpuListing[] }) {
               <th className="tsort" onClick={() => toggleSort("provider")} style={{ ...thSt, cursor: "pointer" }}>Provider <SortIcon k="provider" /></th>
               <th style={thSt}>Region</th>
               <th style={thSt}>Type</th>
-              <th className="tsort" onClick={() => toggleSort("price")} style={{ ...thSt, textAlign: "right" as const, cursor: "pointer" }}>$/hr <SortIcon k="price" /></th>
+              <th className="tsort" onClick={() => toggleSort("price")} style={{ ...thSt, textAlign: "right" as const, cursor: "pointer" }}>$/GPU-hr <SortIcon k="price" /></th>
               <th style={thSt}>Avail.</th>
               <th style={{ ...thSt, paddingRight: 0 }}>Updated</th>
             </tr>

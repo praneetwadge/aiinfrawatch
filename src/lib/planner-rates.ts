@@ -3,7 +3,7 @@ import { getMeta, isLiveSource, type GpuListing } from "@/lib/market-helpers";
 export interface PlannerGpuRate {
   name: string;
   memory: number;
-  /** USD per GPU-hour, cheapest reliable on-demand listing in today's scrape. */
+  /** USD per GPU-hour (listings must already be per-GPU, see perGpuListings). */
   rate: number;
   provider: string;
   region: string;
@@ -12,20 +12,20 @@ export interface PlannerGpuRate {
 }
 
 // GPUs the planner sizes against, smallest memory first. Prices come from the daily scrape.
-const PLANNER_GPUS: { name: string; memory: number; match: RegExp }[] = [
+const PLANNER_GPUS: { name: string; memory: number; match: RegExp; exclude?: RegExp }[] = [
   { name: "RTX 4090", memory: 24, match: /\b4090\b/ },
   { name: "RTX 5090", memory: 32, match: /\b5090\b/ },
   { name: "L40S", memory: 48, match: /\bL40S\b/ },
   { name: "A100 80GB", memory: 80, match: /\bA100\b.*\b80\s?GB\b/ },
   { name: "H100 80GB", memory: 80, match: /\bH100\b/ },
-  { name: "RTX PRO 6000", memory: 96, match: /\bPRO\s?6000\b/ },
+  { name: "RTX PRO 6000", memory: 96, match: /\bRTX PRO 6000\b/, exclude: /\bMIG\b/ },
 ];
 
 /** Cheapest reliable on-demand listing per planner GPU, preferring live API prices over transcribed rate cards. */
 export function plannerGpuRates(listings: GpuListing[]): PlannerGpuRate[] {
   return PLANNER_GPUS.flatMap(gpu => {
     const candidates = listings
-      .filter(l => gpu.match.test(l.gpu_model.toUpperCase()) && l.pricing_type === "on-demand" && l.availability === "high" && l.price_per_hour > 0)
+      .filter(l => gpu.match.test(l.gpu_model.toUpperCase()) && !gpu.exclude?.test(l.gpu_model.toUpperCase()) && l.pricing_type === "on-demand" && l.availability === "high" && l.price_per_hour > 0)
       .sort((a, b) => a.price_per_hour - b.price_per_hour);
     const best = candidates.find(l => isLiveSource(l.provider)) ?? candidates[0];
     if (!best) return [];

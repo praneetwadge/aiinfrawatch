@@ -74,7 +74,10 @@ export async function scrapeAzure(): Promise<ScraperResult> {
         const productName = item.productName as string;
         if (!productName.includes("Linux") && !productName.includes("linux")) continue;
 
-        const isSpot = (item.skuName as string)?.toLowerCase().includes("spot");
+        const meter = String(item.skuName ?? "").toLowerCase();
+        // Low Priority meters are discounted interruptible capacity, not on-demand.
+        if (meter.includes("low priority")) continue;
+        const isSpot = meter.includes("spot");
         const region = item.armRegionName as string;
         if (!TARGET_REGIONS.includes(region)) continue;
 
@@ -121,7 +124,10 @@ export async function scrapeAzure(): Promise<ScraperResult> {
         if (!gpuInfo) continue;
         const productName = item.productName as string;
         if (!productName.includes("Linux")) continue;
-        const isSpot = (item.skuName as string)?.toLowerCase().includes("spot");
+        const meter = String(item.skuName ?? "").toLowerCase();
+        // Low Priority meters are discounted interruptible capacity, not on-demand.
+        if (meter.includes("low priority")) continue;
+        const isSpot = meter.includes("spot");
         const region = item.armRegionName as string;
         if (!TARGET_REGIONS.includes(region)) continue;
         const price = parseFloat(String(item.retailPrice ?? 0));
