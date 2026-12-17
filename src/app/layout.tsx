@@ -6,17 +6,15 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const description = "Custom AI workstations, cloud infrastructure, and AI tool and agent setup for creators, studios and technical teams.";
+
 export const metadata: Metadata = {
-  title: { default: "AIInfraWatch — AI compute costs, from silicon to megawatt", template: "%s · AIInfraWatch" },
-  description: "GPU price intelligence across 15 providers, priced against the regional energy costs that set the real floor. Audit your compute spend, see what you'd save.",
+  metadataBase: new URL("https://aiinfrawatch.vercel.app"),
+  title: { default: "Compute, by design. · AIInfraWatch", template: "%s · AIInfraWatch" },
+  description,
   robots: { index: true, follow: true },
-  openGraph: {
-    title: "AIInfraWatch — AI compute costs, from silicon to megawatt",
-    description: "GPU price intelligence across 15 providers, mapped to the regional energy costs that set the real floor.",
-    url: "https://aiinfrawatch.vercel.app",
-    siteName: "AIInfraWatch",
-    type: "website",
-  },
+  openGraph: { title: "Compute, by design.", description, url: "/", siteName: "AIInfraWatch", type: "website" },
+  twitter: { card: "summary_large_image", title: "Compute, by design.", description },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

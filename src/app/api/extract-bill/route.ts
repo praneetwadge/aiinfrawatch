@@ -1,8 +1,12 @@
-// @ts-nocheck
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { GPU_FAMILIES, SITUATIONS, WORKLOAD_OPTIONS } from "@/lib/audit/compute";
+import { MAX_CSV_CHARS, MAX_EXTRACT_BODY_BYTES, MAX_PDF_BYTES } from "@/lib/bill-limits";
+import { clientKey, fail, isSameOrigin, rateLimit, readBody } from "@/lib/request-guard";
 
-// Haiku for CSV (cheap, fast) — Sonnet for PDF (required for document vision).
-// PDF base64 document blocks are GA on /v1/messages — no beta header needed.
+export const maxDuration = 60;
+
+// Haiku for CSV (cheap, fast); Sonnet for PDF document vision.
 const MODEL_CSV = "claude-haiku-4-5-20251001";
 const MODEL_PDF = "claude-sonnet-4-6";
 
@@ -33,94 +37,114 @@ Rules:
 If multiple GPU types appear, use the dominant one by spend.
 If no GPU spend found, return { "error": "no_gpu_found" }.`;
 
-// Robust JSON extraction: tolerate code fences and surrounding prose by grabbing
-// the outermost { ... } block before parsing.
-function parseModelJson(raw: string) {
-  let s = (raw || "").replace(/```json|```/g, "").trim();
+const requestSchema = z.union([
+  z.object({ text: z.string().min(1).max(MAX_CSV_CHARS), fileName: z.string().max(255).optional() }),
+  z.object({
+    base64: z.string().min(1).max(Math.ceil(MAX_PDF_BYTES / 3) * 4),
+    mediaType: z.literal("application/pdf"),
+    fileName: z.string().max(255).optional(),
+  }),
+]);
+
+const positive = (fallback: number) => z.preprocess(v => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}, z.number());
+
+const extractedSchema = z.object({
+  family: z.enum(GPU_FAMILIES as [string, ...string[]]).catch("other"),
+  gpuCount: positive(1).transform(n => Math.max(1, Math.round(n))),
+  hoursPerMonth: positive(720).transform(n => Math.min(n, 8760)),
+  situation: z.enum(SITUATIONS as [string, ...string[]]).catch("unsure"),
+  workload: z.enum(WORKLOAD_OPTIONS.map(w => w.value) as [string, ...string[]]).catch("unsure"),
+  monthlySpend: z.preprocess(v => Number(v), z.number().finite().nonnegative()).catch(0),
+  provider: z.string().trim().max(60).catch("Unknown"),
+  confidence: z.enum(["high", "medium", "low"]).catch("low"),
+});
+
+// Tolerate code fences or stray prose around the JSON object.
+function parseModelJson(raw: string): unknown {
+  let s = raw.replace(/```json|```/g, "").trim();
   const open = s.indexOf("{");
   const close = s.lastIndexOf("}");
-  if (open !== -1 && close !== -1 && close > open) s = s.slice(open, close + 1);
+  if (open !== -1 && close > open) s = s.slice(open, close + 1);
   return JSON.parse(s);
 }
 
-// Always 200 so the client's res.json() can read the diagnostic `detail`.
-const fail = (error: string, detail?: string) =>
-  NextResponse.json({ success: false, error, detail }, { status: 200 });
-
 export async function POST(req: NextRequest) {
+  if (!isSameOrigin(req)) return fail("forbidden", 403);
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return fail("config", "ANTHROPIC_API_KEY is not set in this environment");
+  if (!apiKey) {
+    console.error("[extract-bill] ANTHROPIC_API_KEY is not set");
+    return fail("config", 503);
+  }
 
-  let body: any;
-  try { body = await req.json(); }
-  catch { return fail("bad_request", "request body was not valid JSON"); }
+  const body = await readBody(req, MAX_EXTRACT_BODY_BYTES);
+  if ("error" in body) return fail(body.error === "too_large" ? "too_large" : "bad_request", body.error === "too_large" ? 413 : 400);
 
-  const { text, base64, mediaType, fileName } = body;
-  if (!text && !base64) return fail("bad_request", "no file content provided");
+  let json: unknown;
+  try {
+    json = JSON.parse(body.text);
+  } catch {
+    return fail("bad_request", 400);
+  }
+  const parsed = requestSchema.safeParse(json);
+  if (!parsed.success) {
+    const tooLarge = parsed.error.issues.some(issue => issue.code === "too_big");
+    return fail(tooLarge ? "too_large" : "bad_request", tooLarge ? 413 : 400);
+  }
 
-  const isPdf = !!base64 && mediaType === "application/pdf";
+  // Each extraction is a paid model call, so it is limited per visitor and overall.
+  const key = clientKey(req);
+  const retryAfter = Math.max(
+    await rateLimit(`extract:ip:${key}`, 6, 10 * 60 * 1000),
+    await rateLimit(`extract:ip-day:${key}`, 25, 24 * 60 * 60 * 1000),
+    await rateLimit("extract:all-day", 400, 24 * 60 * 60 * 1000),
+  );
+  if (retryAfter) return fail("rate_limited", 429, { "Retry-After": String(retryAfter) });
+
+  const input = parsed.data as { text?: string; base64?: string; fileName?: string };
+  const isPdf = !!input.base64;
   const model = isPdf ? MODEL_PDF : MODEL_CSV;
-
-  const userContent: any[] = isPdf
+  const userContent = isPdf
     ? [
-        { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } },
-        { type: "text", text: `Extract GPU billing data from this cloud bill PDF: ${fileName ?? "bill.pdf"}` },
+        { type: "document", source: { type: "base64", media_type: "application/pdf", data: input.base64 } },
+        { type: "text", text: `Extract GPU billing data from this cloud bill PDF: ${input.fileName ?? "bill.pdf"}` },
       ]
-    : [
-        { type: "text", text: `Extract GPU billing data from this cloud bill:\n\nFilename: ${fileName ?? "bill.csv"}\n\n${text}` },
-      ];
+    : [{ type: "text", text: `Extract GPU billing data from this cloud bill:\n\nFilename: ${input.fileName ?? "bill.csv"}\n\n${input.text}` }];
 
   let response: Response;
   try {
     response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 1024,
-        system: SYSTEM,
-        messages: [{ role: "user", content: userContent }],
-      }),
+      headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model, max_tokens: 1024, system: SYSTEM, messages: [{ role: "user", content: userContent }] }),
     });
-  } catch (err: any) {
-    console.error("[extract-bill] fetch threw:", err?.message);
-    return fail("network", `could not reach Anthropic API: ${err?.message ?? "unknown"}`);
+  } catch (error) {
+    console.error("[extract-bill] fetch failed:", error instanceof Error ? error.message : error);
+    return fail("upstream", 502);
   }
-
   if (!response.ok) {
-    const errText = await response.text().catch(() => "");
-    console.error("[extract-bill] Anthropic non-OK:", response.status, errText);
-    // Surface the upstream reason (status + short message) so it's debuggable in the UI.
-    return fail("upstream", `${model} → ${response.status}: ${errText.slice(0, 220)}`);
+    console.error("[extract-bill] Anthropic", model, response.status, (await response.text().catch(() => "")).slice(0, 400));
+    return fail("upstream", 502);
   }
 
   const data = await response.json();
-  // Concatenate ALL text blocks, not just content[0], in case the model emits more than one.
-  const raw = Array.isArray(data?.content)
-    ? data.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("\n")
-    : (data?.content?.[0]?.text ?? "");
+  const raw: string = Array.isArray(data?.content)
+    ? data.content.filter((block: { type?: string }) => block?.type === "text").map((block: { text: string }) => block.text).join("\n")
+    : "";
 
-  let extracted: any;
-  try { extracted = parseModelJson(raw); }
-  catch {
-    console.error("[extract-bill] JSON parse failed. Raw:", raw.slice(0, 400));
-    return fail("parse", `model did not return JSON: "${raw.slice(0, 160)}"`);
+  let extracted: unknown;
+  try {
+    extracted = parseModelJson(raw);
+  } catch {
+    console.error("[extract-bill] model did not return JSON:", raw.slice(0, 400));
+    return fail("parse", 502);
   }
+  if ((extracted as { error?: string })?.error === "no_gpu_found") return fail("no_gpu_found", 422);
 
-  if (extracted?.error === "no_gpu_found") return fail("no_gpu_found");
-
-  // Normalize/guard numerics server-side so the client never divides by zero.
-  const num = (v: any, d: number) => {
-    const n = Number(v);
-    return Number.isFinite(n) && n > 0 ? n : d;
-  };
-  extracted.gpuCount      = Math.max(1, Math.round(num(extracted.gpuCount, 1)));
-  extracted.hoursPerMonth = Math.max(1, num(extracted.hoursPerMonth, 720));
-  extracted.monthlySpend  = num(extracted.monthlySpend, 0);
-
-  return NextResponse.json({ success: true, data: extracted });
+  const result = extractedSchema.safeParse(extracted);
+  if (!result.success) return fail("parse", 502);
+  return NextResponse.json({ success: true, data: result.data });
 }

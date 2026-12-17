@@ -1,26 +1,16 @@
 # AIInfraWatch
 
-> AI Infrastructure Markets — GPU pricing, availability signals, and cost audits for AI teams.
+> Compute, by design. — custom AI workstations, cloud & infrastructure, and AI tool and agent setup, backed by a daily GPU price index.
 
-AIInfraWatch is an independent market intelligence platform tracking GPU instance pricing
-and availability across major cloud providers. It helps engineering and finance teams
-understand what they should be paying for AI compute, identify overpayment, and decide
-what workloads can safely move to cheaper capacity.
+## Site
 
-## Product
+1. **Storefront and planner** (/) — Workstation tiers (planning ranges), cloud and AI-tool services,
+   a workload planner that suggests a starting point, a cloud bill audit (PDF or CSV upload), and a
+   project inquiry form.
 
-Three surfaces:
+2. **GPU market prices** (/market-data) — Price spread, GPU families and the full provider index.
 
-1. **Markets** (/) — Live GPU price index. Provider comparison, availability signals,
-   observed vs reliable capacity, hyperscaler premium vs specialist clouds.
-
-2. **Cost Audit** (/cost-audit) — Self-serve audit tool. Describe your stack, get a
-   market comparison showing what to move, keep, or renegotiate. Instant on-page result;
-   optional analyst-reviewed breakdown via email.
-
-3. **Routing Beta** (/load-balancer) — Future product. Automated routing for evals,
-   batch inference, fine-tuning, and overflow capacity. Not yet in production.
-   Join the beta to get early access.
+3. **Methodology** (/methodology) — Which prices come from live APIs and which from dated rate cards.
 
 ## Data
 
@@ -41,19 +31,18 @@ No intra-day or sub-hourly refresh. Do not assume real-time pricing.
 - "Reliable" — availability === "high" as reported by provider API
 - Never use an observed-only price as a production routing target
 
-### Hardcoded rates
-The following providers use static published rate cards (not live-scraped):
-gcp, lambda, oci, paperspace, crusoe, ibm, gmi, voltagepark
+### Rate cards
+These providers use transcribed published rate cards (not live-scraped), each dated:
+gcp, coreweave, lambda, oci, paperspace, crusoe, gmi, voltagepark
 
 ### Not available
 - Energy grid data: experimental/seed only, not on a refresh schedule
 - Latency benchmarks: not currently surfaced in the product
-- Live routing: not built yet (beta concept only)
 
 ## Public APIs
 
 ### GET /api/gpu-prices
-GPU listings. Query params: gpu, provider, type (spot|on-demand), limit, format (json|csv).
+GPU listings. Query params: gpu, provider, type (spot|on-demand|reserved-1yr|reserved-3yr), limit, format (json|csv).
 Updated daily. source field in meta reflects true data state (live|cached|seed).
 
 ### GET /api/providers

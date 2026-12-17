@@ -1,4 +1,3 @@
-// REPO PATH: src/app/privacy/page.tsx
 // @ts-nocheck
 export const metadata = { title: "Privacy & Data — AIInfraWatch" };
 
@@ -10,13 +9,13 @@ export default function PrivacyPage() {
     <main style={wrap}>
       <h1 style={{ fontFamily: "system-ui", fontSize: 24, fontWeight: 700 }}>Privacy & Data</h1>
       <h2 style={h}>Your bill file</h2>
-      <p style={p}>When you upload or paste a cloud bill, we read it to extract GPU line items and then discard it. The raw file is never written to our database or stored on our servers.</p>
-      <h2 style={h}>What we keep</h2>
-      <p style={p}>We retain anonymized, aggregated economics from audits — GPU type, effective rate, provider, spend band, and the cheaper alternatives we found — to power our market data. This is not linked to your identity and cannot be traced back to a specific bill.</p>
+      <p style={p}>When you upload a cloud bill, it is sent to our AI provider (Anthropic) to extract the GPU line items, then discarded. The raw file is never written to our database or stored on our servers.</p>
+      <h2 style={h}>What we keep from an audit</h2>
+      <p style={p}>We keep the extracted economics — GPU type, GPU count, effective rate, provider, monthly GPU spend and the alternative rate we found — with a random browser-session ID and no name or email. We use them to improve our market data.</p>
       <h2 style={h}>Project inquiries</h2>
-      <p style={p}>When you send a project inquiry, we keep your email and the project details you provide so we can respond.</p>
-      <h2 style={h}>Contact & referrals</h2>
-      <p style={p}>If you give us an email for "Start my move" or "Notify me," we use it only to contact you about that request. Some outbound provider links are referral links; we may earn a commission at no additional cost to you, and our recommendations are ranked by price and reliability regardless of any referral relationship.</p>
+      <p style={p}>When you send a project inquiry, we keep your email and the project details you provide so we can respond. If you send it from a bill audit, the audit summary above goes with it.</p>
+      <h2 style={h}>Abuse prevention</h2>
+      <p style={p}>To limit spam and repeated uploads, we keep a one-way hash of your network address for up to a day. We do not store the address itself.</p>
     </main>
   );
 }

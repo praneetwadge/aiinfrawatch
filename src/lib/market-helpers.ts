@@ -53,6 +53,16 @@ export const PROVIDER_META: Record<string, { cat: string; color: string; source:
 // whether the global "Updated daily" claim is honest for a given view.
 export const isLiveSource = (p: string): boolean => (getMeta(p).source ?? "rate_card") === "live";
 
+/**
+ * Scrapers store the price of the whole instance, with gpu_count GPUs in it.
+ * Everything the site compares is per GPU-hour, so divide multi-GPU rows.
+ */
+export const perGpuListings = <T extends { price_per_hour: number; gpu_count?: number }>(listings: T[]): T[] =>
+  listings.map(l => {
+    const count = Number(l.gpu_count) || 1;
+    return count > 1 ? { ...l, price_per_hour: Number(l.price_per_hour) / count } : l;
+  });
+
 export const HYPERSCALERS = ["aws", "azure", "gcp", "oci", "ibm", "ibm cloud", "google cloud", "oracle cloud"];
 
 export const getMeta = (p: string) =>

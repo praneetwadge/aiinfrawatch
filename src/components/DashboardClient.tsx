@@ -1,198 +1,25 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import Link from "next/link";
-import SiteNav from "@/components/SiteNav";
-import MarketTicker from "@/components/MarketTicker";
-import AuditTool from "@/components/AuditTool";
-import {
-  GpuListing,
-  getMeta, fmtP, minsAgo,
-} from "@/lib/market-helpers";
-import { computeMarketStats } from "@/lib/market-stats";
-
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-interface MarketSummary {
-  h100_spot_avg: number; a100_spot_avg: number;
-  active_providers: number; total_listings: number;
-  energy_cheapest_price: number; last_updated: string;
-  cheapest_h100?: GpuListing | null; cheapest_a100?: GpuListing | null;
-}
-interface Props { summary: MarketSummary | null; listings: GpuListing[]; }
+import { GpuListing, getMeta, fmtP, minsAgo } from "@/lib/market-helpers";
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
 
 const MONO:  React.CSSProperties = { fontFamily: "var(--font-mono)" };
-const SERIF: React.CSSProperties = { fontFamily: "var(--font-serif)" };
 const SANS:  React.CSSProperties = { fontFamily: "var(--font-sans)" };
-const BODY:  React.CSSProperties = { fontFamily: "var(--font-body)" };
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const DATA_CAVEAT   =
-  "Prices are normalised per provider — methodology varies. Some GPUs (including H100) may be absent from a given snapshot window. For current pricing on a specific GPU or region, request a cost audit.";
-
-const ALL_PROVIDERS = [
-  { slug: "runpod",      name: "RunPod",       cat: "Marketplace", status: "live" },
-  { slug: "aws",         name: "AWS",          cat: "Hyperscaler", status: "live" },
-  { slug: "azure",       name: "Azure",        cat: "Hyperscaler", status: "live" },
-  { slug: "gcp",         name: "GCP",          cat: "Hyperscaler", status: "live" },
-  { slug: "coreweave",   name: "CoreWeave",    cat: "Neocloud",    status: "live" },
-  { slug: "lambda",      name: "Lambda Labs",  cat: "Neocloud",    status: "live" },
-  { slug: "nebius",      name: "Nebius",       cat: "Neocloud",    status: "live" },
-  { slug: "tensordock",  name: "TensorDock",   cat: "Marketplace", status: "live" },
-  { slug: "oci",         name: "Oracle Cloud", cat: "Hyperscaler", status: "live" },
-  { slug: "paperspace",  name: "Paperspace",   cat: "Neocloud",    status: "live" },
-  { slug: "crusoe",      name: "Crusoe",       cat: "Neocloud",    status: "live" },
-  { slug: "ibm",         name: "IBM Cloud",    cat: "Hyperscaler", status: "live" },
-  { slug: "gmi",         name: "GMI Cloud",    cat: "Neocloud",    status: "live" },
-  { slug: "voltagepark", name: "VoltagePark",  cat: "Neocloud",    status: "live" },
-  { slug: "vastai",      name: "Vast.ai",      cat: "Marketplace", status: "partial" },
-];
-
 const GPU_FAMILIES  = ["All", "H100", "A100", "L40S", "A10G", "B200"];
-
-// DC GPU matching — word-boundary aware ("A40" must not match "RTX A4000")
-const DC_GPU_KEYWORDS = ["H100","H200","A100","L40S","L40","A10G","A10","A30","A40","B200","MI300"];
-const isDcGpu = (model: string): boolean => {
-  const m = model.toUpperCase();
-  return DC_GPU_KEYWORDS.some(k => {
-    const idx = m.indexOf(k);
-    if (idx === -1) return false;
-    const after = m[idx + k.length];
-    return !after || !/\d/.test(after);
-  });
-};
 
 const availColor = (a: string) =>
   a === "high" ? "var(--green)" : a === "medium" ? "var(--amber)" : a === "low" ? "var(--red)" : "var(--text-muted)";
 
-// ── Confidence Badge ──────────────────────────────────────────────────────────
-
-type ConfidenceLevel = "high-avail" | "observed" | "partial" | "pending" | "reliable";
-function ConfidenceBadge({ level }: { level: ConfidenceLevel }) {
-  const config: Record<ConfidenceLevel, { label: string; color: string; bg: string; border: string }> = {
-    "high-avail": { label: "High availability", color: "var(--green)", bg: "var(--green-dim)", border: "rgba(8,127,91,0.2)" },
-    "observed":   { label: "Observed only",     color: "var(--text-muted)", bg: "var(--elevated)", border: "var(--border-mid)" },
-    "partial":    { label: "Coverage partial",  color: "var(--amber)", bg: "var(--amber-dim)", border: "rgba(183,121,31,0.2)" },
-    "pending":    { label: "Not in snapshot",    color: "var(--amber)", bg: "var(--amber-dim)", border: "rgba(183,121,31,0.2)" },
-    "reliable":   { label: "Reliable",          color: "var(--blue)",  bg: "var(--blue-dim)",  border: "rgba(30,94,255,0.2)" },
-  };
-  const c = config[level];
-  return (
-    <span style={{
-      ...SANS, fontSize: 9.5, color: c.color,
-      background: c.bg, border: `1px solid ${c.border}`,
-      padding: "2px 7px", borderRadius: 2, letterSpacing: "0.04em",
-      textTransform: "uppercase" as const, whiteSpace: "nowrap" as const, fontWeight: 500,
-    }}>{c.label}</span>
-  );
-}
-
-export const Rule = ({ my = 0 }: { my?: number }) => (
+const Rule = ({ my = 0 }: { my?: number }) => (
   <hr style={{ border: "none", borderTop: "1px solid var(--border)", margin: `${my}px 0` }} />
 );
 
-// ── Market Hero ───────────────────────────────────────────────────────────────
 
-interface MarketHeroProps {
-  listings: GpuListing[];
-  summary: MarketSummary | null;
-  activeProviders: number;
-  cheapestH100High: GpuListing | undefined;
-  h100Prices: number[];
-  premiumPct: number | null;
-  a100PremiumPct: number | null;
-}
-
-function MarketHero({ listings, summary, activeProviders, cheapestH100High, h100Prices, premiumPct, a100PremiumPct }: MarketHeroProps) {
-  const effectivePremium = (premiumPct !== null && premiumPct > 0) ? premiumPct
-    : (a100PremiumPct !== null && a100PremiumPct > 0) ? a100PremiumPct
-    : null;
-  const premiumIsH100 = premiumPct !== null && premiumPct > 0;
-
-  // H100 stat (stat 1)
-  const h100Value = cheapestH100High
-    ? fmtP(cheapestH100High.price_per_hour)
-    : h100Prices.length ? fmtP(h100Prices[0])
-    : null;
-  const h100Sub = cheapestH100High
-    ? `${getMeta(cheapestH100High.provider).short} · high avail.`
-    : h100Prices.length ? "Observed only"
-    : null;
-  const h100Color = cheapestH100High ? "var(--green)" : "var(--amber)";
-
-  return (
-    <div style={{ background: "var(--panel)", borderBottom: "2px solid var(--border)" }}>
-      <div style={{ maxWidth: 1360, margin: "0 auto", padding: "56px 32px 48px" }}>
-
-        <div className="hero-grid" style={{ display: "grid", gridTemplateColumns: "1fr 460px", gap: 64, alignItems: "start" }}>
-          {/* Left: headline */}
-          <div>
-            <h1 style={{ ...SERIF, fontSize: 52, fontWeight: 400, lineHeight: 1.08, color: "var(--text-primary)", marginBottom: 20, maxWidth: 640 }}>
-              AI compute costs, from silicon to megawatt.
-            </h1>
-            <p style={{ ...SANS, fontSize: 17, color: "var(--text-secondary)", lineHeight: 1.65, maxWidth: 520 }}>
-              GPU price intelligence across {activeProviders} providers, priced against the regional energy costs that set the real floor.
-            </p>
-          </div>
-
-
-          {/* Right: market state strip */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 1, border: "1px solid var(--border)", background: "var(--border)" }}>
-            {/* Stat 1: H100 floor */}
-            <div style={{ background: "var(--bg)", padding: "20px 24px" }}>
-              <div style={{ ...SANS, fontSize: 10, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.08em", marginBottom: 5 }}>
-                {cheapestH100High ? "H100 — production safe from" : h100Prices.length ? "H100 — observed floor (not reliable)" : "H100 — not in snapshot"}
-              </div>
-              {h100Value ? (
-                <>
-                  <div style={{ ...MONO, fontSize: 24, fontWeight: 500, color: h100Color, letterSpacing: "-0.02em", lineHeight: 1 }}>
-                    {h100Value}<span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 300 }}>/hr</span>
-                  </div>
-                  {h100Sub && <div style={{ ...SANS, fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}>{h100Sub}</div>}
-                </>
-              ) : (
-                <div style={{ ...SANS, fontSize: 11.5, color: "var(--text-muted)" }}>Request audit for current H100 options</div>
-              )}
-            </div>
-
-            {/* Stat 2: Hyperscaler premium */}
-            <div style={{ background: "var(--bg)", padding: "20px 24px" }}>
-              <div style={{ ...SANS, fontSize: 10, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.08em", marginBottom: 5 }}>
-                {effectivePremium !== null && effectivePremium > 0
-                  ? `Hyperscaler overprice vs specialists (${premiumIsH100 ? "H100" : "A100"})`
-                  : "Hyperscaler vs specialist pricing"}
-              </div>
-              {effectivePremium !== null && effectivePremium > 0 ? (
-                <>
-                  <div style={{ ...MONO, fontSize: 24, fontWeight: 500, color: "var(--amber)", letterSpacing: "-0.02em", lineHeight: 1 }}>
-                    +{Math.round(effectivePremium)}%
-                  </div>
-                  <div style={{ ...SANS, fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}>more than specialist clouds</div>
-                </>
-              ) : (
-                <div style={{ ...SANS, fontSize: 11.5, color: "var(--text-muted)" }}>No material premium right now</div>
-              )}
-            </div>
-
-            {/* Stat 3: interactive calculator — replaces the old H100 market-range
-                tile (lowest-value stat per prior review). Same underlying
-                AuditTool component as "/", parameterized compact — prefilled
-                from live market data, editable in place, no logic fork. */}
-            <div style={{ background: "var(--bg)", padding: "20px 24px" }}>
-              <div style={{ ...SANS, fontSize: 10, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.08em", marginBottom: 10 }}>
-                Try it — edit the numbers
-              </div>
-              <AuditTool listings={listings} compact />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 
 // ── H100 Spread Chart ─────────────────────────────────────────────────────────
@@ -496,7 +323,7 @@ export function ProviderExplorer({ listings }: { listings: GpuListing[] }) {
               <th className="tsort" onClick={() => toggleSort("provider")} style={{ ...thSt, cursor: "pointer" }}>Provider <SortIcon k="provider" /></th>
               <th style={thSt}>Region</th>
               <th style={thSt}>Type</th>
-              <th className="tsort" onClick={() => toggleSort("price")} style={{ ...thSt, textAlign: "right" as const, cursor: "pointer" }}>$/hr <SortIcon k="price" /></th>
+              <th className="tsort" onClick={() => toggleSort("price")} style={{ ...thSt, textAlign: "right" as const, cursor: "pointer" }}>$/GPU-hr <SortIcon k="price" /></th>
               <th style={thSt}>Avail.</th>
               <th style={{ ...thSt, paddingRight: 0 }}>Updated</th>
             </tr>
@@ -591,105 +418,6 @@ export function ProviderExplorer({ listings }: { listings: GpuListing[] }) {
             )}
           </tbody>
         </table>
-      </div>
-    </div>
-  );
-}
-
-
-// ── Main ──────────────────────────────────────────────────────────────────────
-
-export default function DashboardClient({ summary, listings }: Props) {
-  const { activeProviders, cheapestH100High, h100Prices, premiumPct, a100PremiumPct } = computeMarketStats(listings);
-
-  return (
-    <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text-primary)" }}>
-      <style>{`
-        .tsort:hover { color: var(--blue) !important; }
-        tr:hover td { background: rgba(20,20,20,0.015) !important; }
-        select option { background: #fff; color: #171717; }
-        input::placeholder { color: var(--text-muted); }
-        @media (max-width: 900px) {
-          .hero-grid    { grid-template-columns: 1fr !important; gap: 28px !important; }
-          .charts-grid  { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
-
-      <MarketTicker listings={listings} summary={summary} />
-      <SiteNav />
-      <MarketHero
-        listings={listings}
-        summary={summary}
-        activeProviders={activeProviders}
-        cheapestH100High={cheapestH100High}
-        h100Prices={h100Prices}
-        premiumPct={premiumPct}
-        a100PremiumPct={a100PremiumPct}
-      />
-
-      {/* ── Market data ── */}
-      <div id="market-data">
-      <div style={{ maxWidth: 1360, margin: "0 auto", padding: "40px 32px 0" }}>
-
-        <div style={{ marginBottom: 24 }}>
-          <div className="charts-grid" style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 14 }}>
-            <H100SpreadChart listings={listings} />
-            <GpuSmallMultiples listings={listings} />
-          </div>
-        </div>
-
-        {/* Provider Explorer — collapsed by default */}
-        <div style={{ marginBottom: 44 }}>
-          <details>
-            <summary style={{
-              ...SANS, fontSize: 13, fontWeight: 600, color: "var(--text-primary)",
-              cursor: "pointer", padding: "14px 0", borderTop: "1px solid var(--border)",
-              borderBottom: "1px solid var(--border)", listStyle: "none",
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-            }}>
-              <span>Explore full provider index</span>
-              <span style={{ ...MONO, fontSize: 12, color: "var(--text-muted)" }}>↓</span>
-            </summary>
-            <div style={{ background: "var(--panel)", border: "1px solid var(--border)", borderTop: "none", padding: "0 20px" }}>
-              <ProviderExplorer listings={listings} />
-            </div>
-          </details>
-        </div>
-
-      </div>
-      </div>{/* end #market-data */}
-
-      {/* ── Methodology ── */}
-      <div style={{ borderTop: "1px solid var(--border)" }}>
-        <div style={{ maxWidth: 1360, margin: "0 auto", padding: "28px 32px 24px" }}>
-          <div style={{ ...SANS, fontSize: 10, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.1em", marginBottom: 10 }}>
-            Data Sources &amp; Methodology
-          </div>
-          <p style={{ ...SANS, fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: 10, maxWidth: 860 }}>
-            Prices from public pricing APIs and dated provider rate cards across {activeProviders} providers — live-API sources refresh daily; rate-card sources are verified periodically.
-            {" "}<strong style={{ fontWeight: 600, color: "var(--text-primary)" }}>Observed</strong> = listing exists, availability unconfirmed.
-            {" "}<strong style={{ fontWeight: 600, color: "var(--text-primary)" }}>Reliable</strong> = confirmed high availability, non-spot.
-          </p>
-          <Link href="/methodology" style={{ ...SANS, fontSize: 12.5, color: "var(--blue)", textDecoration: "none", fontWeight: 600 }}>
-            See full methodology &amp; per-provider data sources →
-          </Link>
-        </div>
-      </div>
-
-      {/* ── Footer ── */}
-      <div style={{ maxWidth: 1360, margin: "0 auto", padding: "24px 32px 64px" }}>
-        <Rule />
-        <div style={{ paddingTop: 18, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" as const, gap: 10 }}>
-          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" as const }}>
-            <span style={{ ...SANS, fontSize: 11.5, color: "var(--text-muted)" }}>AIInfraWatch · {activeProviders} {activeProviders === 1 ? "provider" : "providers"} · Updated daily</span>
-            <Link href="/methodology" style={{ ...SANS, fontSize: 11.5, color: "var(--text-muted)", textDecoration: "none" }}>Methodology</Link>
-          </div>
-          <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-            {[["API","/api/gpu-prices"],["llms.txt","/llms.txt"],["OpenAPI","/openapi.json"]].map(([l,h]) => (
-              <a key={l} href={h} style={{ ...MONO, fontSize: 10.5, color: "var(--text-muted)", textDecoration: "none" }}>{l}</a>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

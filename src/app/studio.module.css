@@ -98,7 +98,7 @@
   letter-spacing: -.035em;
 }
 .plannerHeader h2 { font-size: clamp(27px, 4.6vw, 42px); margin: 0; }
-.plannerState { display: contents; border: 0; min-inline-size: 0; }
+.plannerState { display: contents; }
 .plannerState[hidden] { display: none; }
 .plannerEntry, .plannerInputs, .plannerExtra { display: grid; gap: 10px; align-content: start; }
 .plannerEntry { margin-top: 14px; }
@@ -140,7 +140,8 @@
   font: 600 14px/1.25 var(--font-sans);
   text-align: left;
 }
-.plannerUploadButton:hover { background: #344c3b; }
+.plannerUploadButton:hover:not(:disabled) { background: #344c3b; }
+.plannerUploadButton:disabled { opacity: .7; cursor: progress; }
 .plannerUploadNote { font-size: 11px; }
 .plannerBody, .plannerAudit { padding: 12px var(--planner-padding) 16px; }
 .plannerHeading { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
@@ -182,18 +183,6 @@
 .resultInquiry [role="status"]:empty { display: none; }
 .resultInquiry [role="status"]:not(:empty) { margin-top: 8px; }
 .plannerSrOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.billUpload { display: grid; gap: 4px; color: #5b574d; }
-.billUpload input { width: 100%; min-width: 0; font-size: 13px; }
-.billUpload input::file-selector-button {
-  background: var(--accent);
-  color: white;
-  border: 0;
-  min-height: 42px;
-  padding: 0 12px;
-  font: 600 13px var(--font-sans);
-  margin-right: 8px;
-  cursor: pointer;
-}
 .textAudit { margin-top: 12px; font-size: 13px; }
 .textAudit summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .textAudit[open] summary { margin-bottom: 4px; }
@@ -203,6 +192,9 @@
 .modelFilter { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 13px; }
 .plannerInputs .modelFilter { margin-top: 0; }
 .modelFilter input { accent-color: var(--accent); }
+.billStatus { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; font-size: 13px; }
+.billStatus p { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.billStatus [role="status"] { color: #515a4c; }
 .auditSummary { margin-top: 14px; }
 .auditSummary .plannerRecommendation { margin-inline: calc(-1 * var(--planner-padding)); }
 .auditBreakdown > p { margin-top: 8px; }
@@ -231,6 +223,11 @@
 .inquiry [role="status"]:not(:empty) { margin-top: 12px; }
 .footer { border-top: 1px solid var(--line); }
 .footer .wrap { padding-block: 22px; }
+@media (max-width: 759px) {
+  .computePlanner { display: flex; flex-direction: column; }
+  /* Keep the three starting points together above the reference table on phones. */
+  .plannerReference { order: 1; }
+}
 @media (min-width: 760px) {
   .wrap { width: min(1200px, calc(100% - 80px)); }
   .workstationGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -261,3 +258,4 @@
 @media (max-width: 540px) {
   .header nav { gap: 6px 13px; }
 }
+.plannerAudit .resultInquiry { margin: 12px calc(-1 * var(--planner-padding)) -16px; }

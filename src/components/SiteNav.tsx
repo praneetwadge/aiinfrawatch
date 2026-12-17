@@ -1,4 +1,3 @@
-// REPO PATH: src/components/SiteNav.tsx  (REPLACE EXISTING)
 "use client";
 
 import React from "react";
@@ -20,11 +19,9 @@ const Logo = () => (
   </Link>
 );
 
-// Single-page site. "Audit" is a scroll anchor to #audit on / (works from
-// any page via /#audit). "Methodology" is a separate route.
+// Header for the market-data and methodology pages.
 export default function SiteNav() {
   const path = usePathname();
-  const onHome = path === "/";
   const linkStyle = (active: boolean): React.CSSProperties => ({
     ...SANS, fontSize: 13, fontWeight: active ? 600 : 400,
     color: active ? "var(--text-primary)" : "var(--text-muted)",
@@ -38,10 +35,8 @@ export default function SiteNav() {
       <div style={{ maxWidth: 1360, margin: "0 auto", padding: "0 32px", height: 54, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Logo />
         <nav style={{ display: "flex", gap: 4, alignItems: "center" }}>
-          {/* "Audit" only makes sense as a way back to the audit section from
-              another page. On "/" itself it points at the section the user
-              is already looking at, so it's hidden there. */}
-          {!onHome && <a href="/#audit" style={linkStyle(false)}>Audit</a>}
+          <a href="/#planner" style={linkStyle(false)}>Project planner</a>
+          <Link href="/market-data" style={linkStyle(path.startsWith("/market-data"))}>GPU prices</Link>
           <Link href="/methodology" style={linkStyle(path.startsWith("/methodology"))}>Methodology</Link>
         </nav>
       </div>

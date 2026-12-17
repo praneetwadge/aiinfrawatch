@@ -3,7 +3,9 @@
 import Image from "next/image";
 import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { readJson } from "@/lib/client/read-json";
 import type { GpuListing } from "@/lib/market-helpers";
+import type { PlannerGpuRate } from "@/lib/planner-rates";
 import { studioInquiryFormId } from "@/lib/studio-inquiry";
 import ComputePlanner, { serviceNames, workstationBudgets, workstationImages } from "./ComputePlanner";
 import styles from "@/app/studio.module.css";
@@ -13,23 +15,23 @@ const collections = [
     name: "Essential",
     detail: "A compact workstation for one desk.",
     uses: ["Prototype with smaller local models", "Generate images and run creative plug-ins", "Develop and test GPU workflows"],
-    budget: workstationBudgets.Essential,
+    budget: workstationBudgets.Essential.label,
   },
   {
     name: "Performance",
     detail: "A tower with room for sustained GPU work.",
     uses: ["Run larger models locally", "Render 3D scenes and process video", "Fine-tune smaller models or run batch jobs"],
-    budget: workstationBudgets.Performance,
+    budget: workstationBudgets.Performance.label,
   },
   {
     name: "Studio",
     detail: "A configurable system for studios and labs.",
     uses: ["Work with large scenes or model pipelines", "Run simulation and robotics workloads", "Share GPU capacity across a team"],
-    budget: workstationBudgets.Studio,
+    budget: workstationBudgets.Studio.label,
   },
 ] as const;
 
-export default function StudioServices({ listings }: { listings: GpuListing[] }) {
+export default function StudioServices({ listings, gpuRates }: { listings: GpuListing[]; gpuRates: PlannerGpuRate[] }) {
   const [status, setStatus] = useState("");
   const [sent, setSent] = useState(false);
   const submitting = useRef(false);
@@ -41,34 +43,36 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
     event.preventDefault();
     if (submitting.current) return;
     const fields = new FormData(event.currentTarget);
-    const description = String(fields.get("description") ?? "").trim();
-    const plannedWorkload = String(fields.get("plannedWorkload") ?? "");
+    const text = (name: string) => String(fields.get(name) ?? "").trim() || undefined;
+    const description = text("description");
+    const plannedWorkload = text("plannedWorkload");
     submitting.current = true;
     setPending(true);
     setStatus("");
-    const recommendation = fields.get("recommendation");
-    const estimate = fields.get("estimate");
-    const context = [description && plannedWorkload, fields.get("plannerChoices"), recommendation, estimate].filter(Boolean).join(" · ");
     try {
       const response = await fetch("/api/audit-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           source: "studio-inquiry",
-          email: fields.get("email"),
-          workload: description || plannedWorkload || "General project inquiry",
-          offering: fields.get("offering") ?? (plannedWorkload === "Cloud bill review" ? "Cloud" : undefined),
-          budget: fields.get("budget") ?? undefined,
-          context: context || undefined,
+          email: text("email"),
+          workload: description ?? plannedWorkload ?? "General project inquiry",
+          offering: text("offering"),
+          recommendation: text("recommendation"),
+          budget: text("budget"),
+          context: [description && plannedWorkload, text("plannerChoices"), text("estimate")].filter(Boolean).join(" · ") || undefined,
         }),
       });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || "Unable to send your inquiry. Please try again.");
+      const result = await readJson<{ success?: boolean; error?: string }>(response);
+      if (!response.ok || !result?.success) {
+        throw new Error(response.status === 429 ? "Too many inquiries. Please try again shortly." : result?.error || "Unable to send your inquiry. Please try again.");
+      }
       setEmail("");
       setSent(true);
       setStatus("Inquiry received. We’ll reply by email to discuss your project.");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Unable to send your inquiry. Please try again.");
+      setStatus(error instanceof TypeError ? "Couldn’t reach the server. Check your connection and try again."
+        : error instanceof Error && error.message ? error.message : "Unable to send your inquiry. Please try again.");
     } finally {
       submitting.current = false;
       setPending(false);
@@ -86,7 +90,7 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
       </fieldset>
     </form>}
     <p role="status">{status}</p>
-    {sent && <button className={styles.textAction} onClick={() => { setSent(false); setStatus(""); }}>Start another inquiry</button>}
+    {sent && <button type="button" className={styles.textAction} onClick={() => { setSent(false); setStatus(""); }}>Start another inquiry</button>}
   </>;
 
   return <>
@@ -97,7 +101,7 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
         <div className={styles.workstationGrid}>
           {collections.map(tier => (
             <article key={tier.name} className={styles.workstationCard}>
-              <Image {...workstationImages[tier.name]} width={1200} height={800} sizes="(min-width: 760px) 33vw, 95vw" />
+              <Image src={workstationImages[tier.name].src} alt={workstationImages[tier.name].alt} width={1200} height={800} sizes="(min-width: 760px) 33vw, 95vw" />
               <div className={styles.workstationBody}>
                 <h3>{tier.name}</h3>
                 <p>{tier.detail}</p>
@@ -149,7 +153,7 @@ export default function StudioServices({ listings }: { listings: GpuListing[] })
 
     <section className={styles.planningSection} aria-label="Workload planner">
       <div className={styles.wrap}>
-        <ComputePlanner listings={listings} inquirySlotRef={setInquiryTarget} />
+        <ComputePlanner listings={listings} gpuRates={gpuRates} inquirySlotRef={setInquiryTarget} />
       </div>
     </section>
 

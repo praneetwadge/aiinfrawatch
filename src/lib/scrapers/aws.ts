@@ -13,7 +13,6 @@ import type { GpuListing, ScraperResult } from "@/types";
 // AWS bulk pricing index is huge — use the filtered regional endpoint
 const AWS_PRICING_BASE = "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current";
 
-const TARGET_FAMILIES = ["p4d", "p4de", "p5", "g5", "g6"];
 // Was 4 regions fetched in parallel. AWS's regional EC2 pricing index is the
 // FULL catalog (every instance type, not just GPUs) — tens of MB per region.
 // Fetching + parsing 4 of them concurrently in one serverless invocation was
@@ -36,9 +35,15 @@ const INSTANCE_GPU_MAP: Record<string, { gpu: string; count: number }> = {
   "g5.16xlarge":     { gpu: "A10G 24GB",       count: 1 },
   "g5.12xlarge":     { gpu: "A10G 24GB",       count: 4 },
   "g5.48xlarge":     { gpu: "A10G 24GB",       count: 8 },
-  "g6.xlarge":       { gpu: "L40S 48GB",        count: 1 },
-  "g6.12xlarge":     { gpu: "L40S 48GB",        count: 4 },
-  "g6.48xlarge":     { gpu: "L40S 48GB",        count: 8 },
+  // g6 is NVIDIA L4; g6e is L40S.
+  "g6.xlarge":       { gpu: "L4 24GB",          count: 1 },
+  "g6.12xlarge":     { gpu: "L4 24GB",          count: 4 },
+  "g6.48xlarge":     { gpu: "L4 24GB",          count: 8 },
+  "g6e.xlarge":      { gpu: "L40S 48GB",        count: 1 },
+  "g6e.2xlarge":     { gpu: "L40S 48GB",        count: 1 },
+  "g6e.12xlarge":    { gpu: "L40S 48GB",        count: 4 },
+  "g6e.24xlarge":    { gpu: "L40S 48GB",        count: 4 },
+  "g6e.48xlarge":    { gpu: "L40S 48GB",        count: 8 },
 };
 
 export async function scrapeAWS(): Promise<ScraperResult> {

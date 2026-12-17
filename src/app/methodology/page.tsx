@@ -88,13 +88,13 @@ export default async function MethodologyPage() {
             <div style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "18px 20px" }}>
               <div style={{ ...SANS, fontSize: 13.5, fontWeight: 600, color: "var(--text-primary)", marginBottom: 6 }}>Observed</div>
               <div style={{ ...SANS, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                A price that appears in a provider's listing. Availability unconfirmed — could be spot, a single region, or already gone.
+                A price that appears in a provider’s listing. Availability unconfirmed — could be spot, a single region, or already gone.
               </div>
             </div>
             <div style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "18px 20px" }}>
               <div style={{ ...SANS, fontSize: 13.5, fontWeight: 600, color: "var(--green)", marginBottom: 6 }}>Reliable</div>
               <div style={{ ...SANS, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                Confirmed high-availability, non-spot capacity. What we anchor savings to — a rate you can commit production workloads to.
+                Confirmed high-availability, non-spot capacity. Bill comparisons use the cheapest reliable on-demand rate, and a committed rate only when no on-demand listing exists — labelled as such.
               </div>
             </div>
           </div>
@@ -124,7 +124,7 @@ export default async function MethodologyPage() {
 
           <p style={{ ...SANS, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, marginTop: 14 }}>
             <strong style={{ color: "var(--text-secondary)" }}>Live API</strong> prices refresh every run.
-            {" "}<strong style={{ color: "var(--text-secondary)" }}>Rate card</strong> prices are transcribed as of the date shown — treat as indicative, not real-time. We're moving rate-card providers to live APIs where possible.
+            {" "}<strong style={{ color: "var(--text-secondary)" }}>Rate card</strong> prices are transcribed as of the date shown — treat as indicative, not real-time. We’re moving rate-card providers to live APIs where possible.
           </p>
         </section>
 
@@ -133,9 +133,9 @@ export default async function MethodologyPage() {
             How a price becomes trusted
           </div>
           <ol style={{ ...SANS, fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.7, paddingLeft: 20, margin: 0 }}>
-            <li style={{ marginBottom: 8 }}>Fetch or transcribe each provider's rates. Normalize model names — "H100 SXM5" and "H100 80GB SXM" become one class.</li>
+            <li style={{ marginBottom: 8 }}>Fetch or transcribe each provider’s rates. Normalize model names — “H100 SXM5” and “H100 80GB SXM” become one class.</li>
             <li style={{ marginBottom: 8 }}>Validate every listing before storing. Reject non-positive prices, decimal-shift artifacts, implausible values.</li>
-            <li style={{ marginBottom: 8 }}>For each GPU class, separate <em>observed</em> (cheapest listing) from <em>reliable</em> (cheapest high-availability, non-spot). Savings anchor to reliable.</li>
+            <li style={{ marginBottom: 8 }}>For each GPU class, separate <em>observed</em> (cheapest listing) from <em>reliable</em> (cheapest high-availability, non-spot). Comparisons anchor to reliable on-demand rates.</li>
             <li>Refresh daily. Listings older than the window drop out — never stale silently.</li>
           </ol>
         </section>
