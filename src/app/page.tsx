@@ -2,17 +2,29 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { getLatestGpuListings } from "@/lib/db/queries";
+import type { GpuListing } from "@/lib/market-helpers";
+import { plannerGpuRates } from "@/lib/planner-rates";
 import StudioServices from "@/components/StudioServices";
 import styles from "./studio.module.css";
 
 export const revalidate = 300;
+
+const description = "Custom AI workstations, cloud infrastructure, and AI tool and agent setup for creators, studios and technical teams.";
 export const metadata: Metadata = {
-  title: "Compute, by design.",
-  description: "Custom AI workstations, cloud infrastructure, and AI tool and agent setup for creators, studios and technical teams.",
+  title: { absolute: "Compute, by design. · AIInfraWatch" },
+  description,
+  openGraph: { title: "Compute, by design.", description, type: "website" },
+  twitter: { card: "summary_large_image", title: "Compute, by design.", description },
 };
 
+// The bill audit only needs these fields; dropping raw_data and the rest keeps the page payload small.
+function slimListing(listing: GpuListing): GpuListing {
+  const { provider, gpu_model, pricing_type, price_per_hour, region, availability, gpu_count } = listing;
+  return { provider, gpu_model, pricing_type, price_per_hour, region, availability, gpu_count } as GpuListing;
+}
+
 export default async function Page() {
-  const listings = await getLatestGpuListings({ limit: 4000 }).catch(() => []);
+  const listings = await getLatestGpuListings({ limit: 4000 }).catch(() => [] as GpuListing[]);
   return (
     <div className={styles.site}>
       <header className={styles.header}>
@@ -40,14 +52,15 @@ export default async function Page() {
             </figure>
           </div>
         </section>
-        <StudioServices listings={listings} />
+        <StudioServices listings={listings.map(slimListing)} gpuRates={plannerGpuRates(listings)} />
       </main>
       <footer className={styles.footer}>
         <div className={styles.wrap}>
           <span className={styles.wordmark}>AIInfraWatch</span>
           <div className={styles.links}>
+            <Link href="/market-data">GPU prices</Link>
+            <Link href="/methodology">Methodology</Link>
             <Link href="/privacy">Privacy</Link>
-            <a href="/api/gpu-prices">GPU data API</a>
           </div>
         </div>
       </footer>

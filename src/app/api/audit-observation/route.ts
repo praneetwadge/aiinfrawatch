@@ -1,8 +1,7 @@
-// REPO PATH: src/app/api/audit-observation/route.ts  (NEW FILE — create folder "audit-observation" under src/app/api/)
-// @ts-nocheck
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin, readBody } from "@/lib/request-guard";
 import { z } from "zod";
-import { recordAuditObservation } from "@/lib/db/funnel";
+import { recordAuditObservation, type AuditObservationInput } from "@/lib/db/funnel";
 
 const schema = z.object({
   session_id: z.string().optional(),
@@ -22,9 +21,12 @@ const schema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  if (!isSameOrigin(request)) return NextResponse.json({ success: false, error: "Invalid request origin" }, { status: 403 });
+  const raw = await readBody(request, 8 * 1024);
+  if ("error" in raw) return NextResponse.json({ success: false, error: "Invalid JSON" }, { status: 400 });
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(raw.text);
   } catch {
     return NextResponse.json({ success: false, error: "Invalid JSON" }, { status: 400 });
   }
@@ -34,7 +36,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Validation error" }, { status: 422 });
   }
 
-  await recordAuditObservation(parsed.data);
+  await recordAuditObservation(parsed.data as AuditObservationInput);
 
   // Always 200 — best-effort analytics write, never block the UI on it.
   return NextResponse.json({ success: true });

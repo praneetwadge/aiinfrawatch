@@ -1,9 +1,7 @@
-// REPO PATH: src/lib/db/funnel.ts  (NEW FILE — goes alongside existing src/lib/db/queries.ts and supabase.ts)
 // @ts-nocheck
-// Service-role writes to the three locked-down tables backing the funnel:
-// audit_observations (transacted-price asset), engagements (leads/demand
-// signal), events (funnel instrumentation). All three have RLS enabled with
-// zero policies for anon/authenticated — only supabaseAdmin can touch them.
+// Service-role writes to the locked-down funnel tables: audit_observations
+// (anonymized bill economics) and events (funnel instrumentation). Both have
+// RLS enabled with zero policies — only supabaseAdmin can touch them.
 //
 // Every function here is best-effort: a logging failure must never break the
 // audit UX for the visitor. Errors are caught and logged server-side only.
@@ -50,50 +48,7 @@ export async function recordAuditObservation(obs: AuditObservationInput): Promis
   }
 }
 
-export interface EngagementInput {
-  session_id?: string | null;
-  kind: "savings_share" | "monitor";
-  email: string;
-  current_provider?: string | null;
-  gpu_type?: string | null;
-  est_monthly_spend_usd?: number | null;
-  est_annual_savings_usd?: number | null;
-  target_provider?: string | null;
-  consent: boolean;
-}
-
-export async function recordEngagement(eng: EngagementInput): Promise<{ success: boolean; error?: string }> {
-  try {
-    const { error } = await supabaseAdmin.from("engagements").insert({
-      session_id: eng.session_id || null,
-      kind: eng.kind,
-      email: eng.email,
-      current_provider: eng.current_provider || null,
-      gpu_type: eng.gpu_type || null,
-      est_monthly_spend_usd: eng.est_monthly_spend_usd ?? null,
-      est_annual_savings_usd: eng.est_annual_savings_usd ?? null,
-      target_provider: eng.target_provider || null,
-      consent: eng.consent,
-    });
-    if (error) {
-      console.error("[engagements] insert error:", error.message);
-      return { success: false, error: error.message };
-    }
-    return { success: true };
-  } catch (err: any) {
-    console.error("[engagements] insert exception:", err);
-    return { success: false, error: err?.message ?? "Unknown error" };
-  }
-}
-
-export type EventName =
-  | "audit_run"
-  | "overpay_shown"
-  | "move_with_us_click"
-  | "self_serve_click"
-  | "monitor_click"
-  | "share_click"
-  | "engagement_captured";
+export type EventName = "audit_run" | "overpay_shown";
 
 export interface EventInput {
   session_id?: string | null;

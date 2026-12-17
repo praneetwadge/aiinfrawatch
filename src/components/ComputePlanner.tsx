@@ -4,16 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Cloud, FileUp, Workflow } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { parseStackText } from "@/lib/audit/compute";
+import { useBillExtraction } from "@/lib/audit/use-bill-extraction";
+import { BILL_ACCEPT } from "@/lib/bill-limits";
 import type { GpuListing } from "@/lib/market-helpers";
+import { MODEL_API_RATES, NETWORK_STORAGE_RATE, PUBLISHED_RATES_CHECKED, type PlannerGpuRate } from "@/lib/planner-rates";
 import { studioInquiryFormId, type InquiryOffering } from "@/lib/studio-inquiry";
-import AuditTool from "./AuditTool";
+import BillAudit from "./BillAudit";
+import InquiryFields, { InquiryPanelActive } from "./InquiryFields";
 import styles from "@/app/studio.module.css";
 
 export const workstationBudgets = {
-  Essential: "$3,500–$5,500",
-  Performance: "$7,000–$12,000",
-  Studio: "Custom quote",
+  Essential: { low: 3500, label: "$3,500–$5,500" },
+  Performance: { low: 7000, label: "$7,000–$12,000" },
+  Studio: { low: null, label: "Custom quote" },
 };
 
 export const workstationImages = {
@@ -28,26 +33,15 @@ export const serviceNames = {
   tools: "AI tools & agents",
 };
 
-const inquiryService: Record<keyof typeof serviceNames, InquiryOffering> = {
+type Service = keyof typeof serviceNames;
+type Tier = keyof typeof workstationBudgets;
+
+const inquiryService: Record<Service, InquiryOffering> = {
   workstation: "Workstations",
   cloud: "Cloud",
   tools: "AI Tools & Agents",
 };
 
-type Tier = keyof typeof workstationBudgets;
-
-const models = [
-  { name: "GPT-5.4 mini", provider: "OpenAI", input: 0.75, output: 4.50, source: "https://developers.openai.com/api/docs/models/gpt-5.4-mini" },
-  { name: "Claude Sonnet 4.6", provider: "Anthropic", input: 3, output: 15, source: "https://www.anthropic.com/news/claude-sonnet-4-6" },
-  { name: "gpt-oss-120b", provider: "Fireworks", input: 0.15, output: 0.60, openWeights: true, source: "https://fireworks.ai/pricing" },
-];
-
-const cloudGpus = [
-  { name: "RTX 4090", memory: 24, rate: 0.89, source: "https://www.runpod.io/gpu-models/rtx-4090" },
-  { name: "L40S", memory: 48, rate: 1.09, source: "https://www.runpod.io/gpu-models/l40s" },
-];
-
-const storageRate = 0.07;
 const workloadOptions = {
   rates: "Select a task",
   documents: "Search internal documents",
@@ -59,37 +53,46 @@ const workloadOptions = {
 type Workload = keyof typeof workloadOptions;
 type BuildTask = Exclude<Workload, "rates">;
 
-type WrittenRecommendation = {
-  task?: BuildTask;
-  service?: keyof typeof serviceNames;
-  title: string;
-  detail: string;
-};
+// ── Text routing ─────────────────────────────────────────────────────────────
 
-const taskPatterns: Record<BuildTask, RegExp> = {
-  documents: /\b(?:documents?|files?|knowledge base|pdfs?)\b/i,
-  agent: /\b(?:automat(?:e|ion)|workflows?|weekly updates?|reports?|agents?)\b/i,
-  model: /\b(?:open[- ]weight|llms?|llama|local model|self[- ]host(?:ed)?)\b/i,
-  renders: /\b(?:render(?:s|ing)?|blender|3d|generate images|image generation)\b/i,
-  training: /\b(?:fine[- ]tun(?:e|ing)|training run|train (?:a|my|our) model)\b/i,
-};
+type WrittenRecommendation = { task?: BuildTask; service?: Service; upload?: boolean; title: string; detail: string };
 
-function recommendFromDescription(description: string): WrittenRecommendation {
-  const matches = (Object.keys(taskPatterns) as BuildTask[]).filter(task => taskPatterns[task].test(description));
-  const task = matches.length === 1 ? matches[0] :
-    matches.length === 2 && matches.includes("documents") && matches.includes("agent") ? "agent" : undefined;
+// Checked in priority order: the first task that matches wins.
+const taskPatterns: [BuildTask, RegExp][] = [
+  ["training", /\b(?:fine[- ]?tun(?:e|ing)|training runs?|train (?:a|my|our) (?:own )?model|lora)\b/i],
+  ["renders", /\b(?:render(?:s|ing)?|blender|3d|generate images|image generation|stable diffusion|sdxl|comfy ?ui|flux|video (?:render|edit)(?:s|ing)?)\b/i],
+  ["model", /\b(?:open[- ]weights?|llms?|llama|mistral|qwen|deepseek|gpt-oss|local model|self[- ]host(?:ed|ing)?)\b/i],
+  ["agent", /\b(?:automat(?:e|ion)|workflows?|weekly updates?|reports?|agents?)\b/i],
+  ["documents", /\b(?:documents?|files?|knowledge base|pdfs?|contracts?|wiki)\b/i],
+];
+const onsitePattern = /\b(?:on[- ]?site|on[- ]prem(?:ises)?|offline|air[- ]gapped|locally|our own hardware|(?:data )?(?:must|has to|needs to) stay (?:local|in[- ]house))\b/i;
+const spendPattern = /\b(?:bill|invoice|spend(?:ing)?|paying|per month|a month|\/mo)\b/i;
+
+export function recommendFromDescription(description: string): WrittenRecommendation {
+  const stack = parseStackText(description);
+  if (stack.family || (stack.situation && spendPattern.test(description))) {
+    return {
+      service: "cloud", upload: true, title: "Review what you pay now",
+      detail: "Upload a recent bill to compare your GPU rate with today’s market. If you don’t have one handy, send your description and we’ll review it with you.",
+    };
+  }
+  const task = taskPatterns.find(([, pattern]) => pattern.test(description))?.[0];
   if (!task) return { title: "Choose a starting point", detail: "Select the closest task for an estimate, or send your description for help with the recommendation." };
-  if (/\b(?:must (?:run|stay|be processed) (?:on[- ]site|locally|offline)|keep (?:the |our )?data (?:on[- ]site|local)|on[- ]premises only)\b/i.test(description)) {
+  if (onsitePattern.test(description)) {
     return { task, service: "workstation", title: "On-site workstation", detail: "Start with a local setup. Check the model or job against a representative sample before choosing hardware." };
   }
   if (task === "documents" || task === "agent") {
-    return /\b(?:our (?:app|software)|model api|api integration)\b/i.test(description)
+    return /\b(?:our (?:app|software|product)|model api|api integration)\b/i.test(description)
       ? { task, service: "cloud", title: "Hosted model API", detail: "Trial an API inside the application using representative tasks. Use the task estimate to compare model usage costs." }
-      : { task, service: "tools", title: task === "documents" ? "Document assistant" : "Workflow setup",
-        detail: task === "documents" ? "Test search and source links with a small set of approved files." : "Start with one repeatable task in your existing apps and include a review step for its output." };
+      : {
+        task, service: "tools", title: task === "documents" ? "Document assistant" : "Workflow setup",
+        detail: task === "documents" ? "Test search and source links with a small set of approved files." : "Start with one repeatable task in your existing apps and include a review step for its output.",
+      };
   }
   return { task, title: "Size the job first", detail: "Use the task settings to check whether a workstation or cloud capacity fits the amount of work and turnaround you need." };
 }
+
+// ── Formatting and shared pieces ─────────────────────────────────────────────
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const wholeDollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -98,13 +101,14 @@ function formatCost(value: number) {
   return value >= 10 ? wholeDollars.format(value) : money.format(value);
 }
 
-type PriceGroup = { heading: string; rows: { name: string; detail?: ReactNode; value: ReactNode; unit?: string }[] };
+type PriceRow = { name: string; detail?: ReactNode; value: ReactNode; unit?: string };
+type PriceGroup = { heading: string; rows: PriceRow[] };
 
 function PricingTable({ title, groups }: { title: string; groups: PriceGroup[] }) {
   return (
     <table className={styles.plannerTable} aria-label={title}>
       <thead className={styles.plannerSrOnly}><tr><th scope="col">Option</th><th scope="col">Price or specification</th></tr></thead>
-      {groups.map(({ heading, rows }) => (
+      {groups.filter(group => group.rows.length).map(({ heading, rows }) => (
         <tbody key={heading}>
           <tr className={styles.plannerGroup}><th scope="rowgroup" colSpan={2}>{heading}</th></tr>
           {rows.map(({ name, detail, value, unit }) => (
@@ -119,8 +123,22 @@ function PricingTable({ title, groups }: { title: string; groups: PriceGroup[] }
   );
 }
 
+function gpuRow(gpu: PlannerGpuRate, value?: string, unit = "per GPU-hour"): PriceRow {
+  return {
+    name: gpu.name,
+    detail: <>{gpu.provider} · {gpu.memory} GB · on-demand{gpu.rateCardAsOf && ` · rate card ${gpu.rateCardAsOf}`}</>,
+    value: value ?? money.format(gpu.rate), unit,
+  };
+}
+
+const cheapest = (rates: PlannerGpuRate[]) => [...rates].sort((a, b) => a.rate - b.rate)[0];
+
+function MarketLink() {
+  return <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>;
+}
+
 function WorkstationVisual({ tier }: { tier: Tier }) {
-  return <Image className={styles.plannerImage} {...workstationImages[tier]} width={1200} height={800} sizes="(min-width: 760px) 620px, 95vw" />;
+  return <Image className={styles.plannerImage} src={workstationImages[tier].src} alt={workstationImages[tier].alt} width={1200} height={800} sizes="(min-width: 760px) 620px, 95vw" />;
 }
 
 function FlowVisual({ type, steps }: { type: "cloud" | "tools"; steps: [string, string, string] }) {
@@ -137,16 +155,28 @@ function FlowVisual({ type, steps }: { type: "cloud" | "tools"; steps: [string, 
   );
 }
 
-function Recommendation({ service, title, children, value, unit, visual, choices }: {
-  service: keyof typeof serviceNames; title: string; children: ReactNode; value?: string; unit?: string; visual: ReactNode; choices: string;
+// The planner keeps one status region; each visible recommendation reports into it.
+const Announce = createContext<(text: string) => void>(() => {});
+
+function Recommendation({ service, title, children, value, unit, budget, visual, choices }: {
+  service: Service; title: string; children: ReactNode; value?: string; unit?: string;
+  /** The value is an upfront hardware budget rather than a running estimate. */
+  budget?: boolean;
+  visual: ReactNode; choices: string;
 }) {
+  const active = useContext(InquiryPanelActive);
+  const announce = useContext(Announce);
+  const summary = [serviceNames[service], title, value && [value, unit].filter(Boolean).join(" ")].filter(Boolean).join(": ");
+  useEffect(() => {
+    if (active) announce(summary);
+  }, [active, announce, summary]);
+
+  const priced = value && [value, unit].filter(Boolean).join(" ");
   return (
     <>
-      <input type="hidden" form={studioInquiryFormId} name="offering" value={inquiryService[service]} />
-      <input type="hidden" form={studioInquiryFormId} name="recommendation" value={title} />
-      <input type="hidden" form={studioInquiryFormId} name="plannerChoices" value={choices} />
-      {value && <input type="hidden" form={studioInquiryFormId} name={unit === "Upfront budget" ? "budget" : "estimate"} value={[value, unit].filter(Boolean).join(" ")} />}
-      <div className={styles.plannerRecommendation} aria-live="polite">
+      <InquiryFields offering={inquiryService[service]} recommendation={title} choices={choices}
+        budget={budget ? priced || undefined : undefined} estimate={budget ? undefined : priced || undefined} />
+      <div className={styles.plannerRecommendation}>
         <div>
           <p className={styles.plannerKicker}>{serviceNames[service]}</p>
           <h3>{title}</h3>
@@ -159,50 +189,51 @@ function Recommendation({ service, title, children, value, unit, visual, choices
   );
 }
 
-const gpuRateRows = cloudGpus.map(gpu => ({
-  name: gpu.name,
-  detail: <><a href={gpu.source}>Runpod Secure Cloud</a> · {gpu.memory} GB</>,
-  value: money.format(gpu.rate),
-  unit: "per GPU-hour",
-}));
+// ── Default view: reference prices ───────────────────────────────────────────
 
-function DefaultPrices() {
+function DefaultPrices({ gpuRates }: { gpuRates: PlannerGpuRate[] }) {
   return (
-    <div className={`${styles.plannerOutput} ${styles.plannerBody}`}>
-      <div className={styles.plannerHeading}><h3>Cloud pricing reference</h3><p>Published on-demand rates</p></div>
+    <div className={`${styles.plannerOutput} ${styles.plannerBody} ${styles.plannerReference}`}>
+      <div className={styles.plannerHeading}><h3>Cloud pricing reference</h3><p>Lowest published on-demand rates</p></div>
       <PricingTable title="Published model API and cloud infrastructure rates" groups={[
-        { heading: "Model APIs", rows: models.map(model => ({
+        { heading: "Model APIs", rows: MODEL_API_RATES.map(model => ({
           name: model.name,
           detail: <><a href={model.source}>{model.provider}</a>{model.openWeights && " · Open-weight model"}</>,
           value: `${money.format(model.input)} in · ${money.format(model.output)} out`,
           unit: "per 1M tokens",
         })) },
-        { heading: "Cloud infrastructure", rows: [...gpuRateRows, {
-          name: "Network storage", detail: <a href="https://docs.runpod.io/storage/network-volumes">Runpod · First 1 TB</a>,
-          value: money.format(storageRate), unit: "per GB per month",
+        { heading: "Cloud GPUs", rows: gpuRates.map(gpu => gpuRow(gpu)) },
+        { heading: "Storage", rows: [{
+          name: "Network storage", detail: <a href={NETWORK_STORAGE_RATE.source}>{NETWORK_STORAGE_RATE.provider} · {NETWORK_STORAGE_RATE.detail}</a>,
+          value: money.format(NETWORK_STORAGE_RATE.perGbMonth), unit: "per GB per month",
         }] },
       ]} />
-      <p className={styles.note}>Rates checked December 2026. Select a workload for a planning estimate.</p>
+      {!gpuRates.length && <p className={styles.note}>Live GPU rates are unavailable right now.</p>}
+      <p className={styles.note}>GPU rates are the lowest reliable on-demand listing in today’s scrape, from live provider APIs where available. API and storage rates checked {PUBLISHED_RATES_CHECKED}. Select a task for a planning estimate.</p>
+      <MarketLink />
     </div>
   );
 }
 
-function HostedWorkload({ agent, startWith, questions }: { agent: boolean; startWith?: keyof typeof serviceNames; questions: ReactNode }) {
+// ── Documents and workflows ─────────────────────────────────────────────────
+
+const requestRanges = [[100, 500], [1000, 2000], [5000, 10000]];
+const teamSizes = { small: "1–5 people", team: "6–20 people", large: "More than 20 people" };
+
+function HostedWorkload({ agent, startWith, questions }: { agent: boolean; startWith?: Service; questions: ReactNode }) {
   const [route, setRoute] = useState<"tools" | "api" | "local">(startWith === "cloud" ? "api" : startWith === "workstation" ? "local" : "tools");
   const [traffic, setTraffic] = useState(1);
-  const [team, setTeam] = useState("small");
+  const [team, setTeam] = useState<keyof typeof teamSizes>("small");
   const [openOnly, setOpenOnly] = useState(false);
   const input = agent ? 15000 : 2000;
   const output = agent ? 1500 : 500;
-  const requestRanges = [[100, 500], [1000, 2000], [5000, 10000]];
-  const teamSizes = { small: "1–5 people", team: "6–20 people", large: "More than 20 people" };
-  const teamSize = teamSizes[team as keyof typeof teamSizes];
+  const teamSize = teamSizes[team];
   const taskRange = requestRanges[traffic].map(count => count.toLocaleString("en-US")).join("–");
-  function estimate(model: typeof models[number]) {
+  function estimate(model: typeof MODEL_API_RATES[number]) {
     const perTask = (input * model.input + output * model.output) / 1_000_000;
     return requestRanges[traffic].map(count => formatCost(count * perTask)).join("–");
   }
-  const options = openOnly ? models.filter(model => model.openWeights) : models;
+  const options = openOnly ? MODEL_API_RATES.filter(model => model.openWeights) : MODEL_API_RATES;
   const first = options[0];
   return <>
     <div className={styles.plannerInputs}>
@@ -215,11 +246,11 @@ function HostedWorkload({ agent, startWith, questions }: { agent: boolean; start
       </label>
       {route === "api" ? <label className={styles.plannerField}>{agent ? "Workflow runs per month" : "Questions per month"}
         <select value={traffic} onChange={event => setTraffic(Number(event.target.value))}>
-          <option value={0}>100–500</option><option value={1}>1,000–2,000</option><option value={2}>5,000–10,000</option>
+          {requestRanges.map(([low, high], index) => <option key={low} value={index}>{low.toLocaleString("en-US")}–{high.toLocaleString("en-US")}</option>)}
         </select>
       </label> : <label className={styles.plannerField}>How many people will use it?
-        <select value={team} onChange={event => setTeam(event.target.value)}>
-          <option value="small">1–5 people</option><option value="team">6–20 people</option><option value="large">More than 20 people</option>
+        <select value={team} onChange={event => setTeam(event.target.value as typeof team)}>
+          {Object.entries(teamSizes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>}
     </div>
@@ -269,7 +300,7 @@ function HostedWorkload({ agent, startWith, questions }: { agent: boolean; start
           ]} />
           <details className={styles.textAudit}>
             <summary>How the estimates were made</summary>
-            <p className={styles.note}>Example tasks use {input.toLocaleString("en-US")} input and {output.toLocaleString("en-US")} output tokens across all calls. API costs use standard rates. Tool calls, storage and batch discounts can change the bill.</p>
+            <p className={styles.note}>Example tasks use {input.toLocaleString("en-US")} input and {output.toLocaleString("en-US")} output tokens across all calls. API costs use standard rates checked {PUBLISHED_RATES_CHECKED}. Tool calls, storage, caching and batch discounts can change the bill.</p>
             <label className={styles.modelFilter}><input type="checkbox" checked={openOnly} onChange={event => setOpenOnly(event.target.checked)} /> Open-weight models only</label>
           </details>
         </div>
@@ -279,29 +310,32 @@ function HostedWorkload({ agent, startWith, questions }: { agent: boolean; start
   </>;
 }
 
-function BatchWorkload({ training, questions }: { training: boolean; questions: ReactNode }) {
+// ── Renders and fine-tuning ─────────────────────────────────────────────────
+
+function BatchWorkload({ training, gpuRates, questions }: { training: boolean; gpuRates: PlannerGpuRate[]; questions: ReactNode }) {
   const [load, setLoad] = useState<"occasional" | "routine" | "burst">(training ? "occasional" : "routine");
   const [deadline, setDeadline] = useState<"session" | "overnight" | "flexible">("overnight");
-  const [gpuIndex, setGpuIndex] = useState(0);
+  const [gpuName, setGpuName] = useState(gpuRates[0]?.name ?? "");
   const [count, setCount] = useState("");
   const [minutes, setMinutes] = useState("");
   const local = load === "routine" && deadline !== "session";
   const unit = training ? "training run" : "frame or image";
+  const countLabel = training ? "Training runs per month" : "Frames or images per month";
   const loads = training
     ? { occasional: "A few experiments", routine: "Repeated small runs", burst: "Large or varying runs" }
     : { occasional: "A few frames occasionally", routine: "10–50 frames most nights", burst: "Hundreds of frames or big bursts" };
   const deadlines = { session: "Finish during the session", overnight: "By the next morning", flexible: "Flexible" };
-  const gpu = cloudGpus[gpuIndex];
-  const totalHours = Number(count) * Number(minutes) / 60;
-  const estimate = Number.isSafeInteger(Number(count)) && Number(count) > 0 && totalHours > 0 && Number.isFinite(totalHours)
-    ? formatCost(totalHours * gpu.rate) : null;
-  const measuredRate = estimate ? {
-    name: gpu.name,
-    detail: <>{money.format(gpu.rate)} per GPU-hour · Measured runtime</>,
-    value: estimate,
-    unit: "estimated compute per month",
-  } : null;
-  const rentalRows = gpuRateRows.map(row => row.name === measuredRate?.name ? measuredRate : row);
+  const gpu = gpuRates.find(option => option.name === gpuName) ?? gpuRates[0];
+
+  const jobs = Number(count);
+  const totalHours = jobs * Number(minutes) / 60;
+  const monthly = gpu && Number.isSafeInteger(jobs) && jobs > 0 && Number.isFinite(totalHours) && totalHours > 0 ? totalHours * gpu.rate : null;
+  const estimate = monthly != null ? formatCost(monthly) : null;
+  const measuredRow = gpu && estimate ? gpuRow(gpu, estimate, "estimated compute per month") : null;
+  const rentalRows = gpuRates.filter(option => option.memory >= 24).map(option => option === gpu && measuredRow ? measuredRow : gpuRow(option));
+  const performanceLow = workstationBudgets.Performance.low;
+  const breakEvenMonths = monthly ? Math.ceil(performanceLow / monthly) : null;
+  const rentInstead = gpu ?? cheapest(gpuRates.filter(option => option.memory >= 24));
 
   return <>
     <div className={styles.plannerInputs}>
@@ -315,15 +349,15 @@ function BatchWorkload({ training, questions }: { training: boolean; questions: 
           {Object.entries(deadlines).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      <details className={styles.textAudit}>
-        <summary>{local ? "Price cloud capacity for overflow" : "Add a measured runtime"}</summary>
+      {gpuRates.length > 0 && <details className={styles.textAudit}>
+        <summary>{local ? "Compare with renting cloud GPUs" : "Add a measured runtime"}</summary>
         <div className={styles.plannerExtra}>
           <label className={styles.plannerField}>GPU used in your test
-            <select value={gpuIndex} onChange={event => { setGpuIndex(Number(event.target.value)); setMinutes(""); }}>
-              {cloudGpus.map((option, index) => <option key={option.name} value={index}>{option.name}</option>)}
+            <select value={gpu?.name} onChange={event => { setGpuName(event.target.value); setMinutes(""); }}>
+              {gpuRates.map(option => <option key={option.name} value={option.name}>{option.name}</option>)}
             </select>
           </label>
-          <label className={styles.plannerField}>Jobs per month
+          <label className={styles.plannerField}>{countLabel}
             <input type="number" min="1" step="1" inputMode="numeric" value={count} onChange={event => setCount(event.target.value)} />
           </label>
           <label className={styles.plannerField}>Minutes per {unit}
@@ -331,15 +365,16 @@ function BatchWorkload({ training, questions }: { training: boolean; questions: 
           </label>
         </div>
         <p className={styles.note}>Use a measured runtime from the same GPU and job settings. Storage and transfers are separate.</p>
-      </details>
+      </details>}
     </div>
     <div className={styles.plannerOutput}>
       <Recommendation service={local ? "workstation" : "cloud"} title={local ? "Performance workstation" : "On-demand GPU rental"}
-        choices={[`${loads[load]} · Deadline: ${deadlines[deadline]}`, estimate && `${count} jobs/month at ${minutes} min per ${unit} on ${gpu.name}`].filter(Boolean).join(" · ")}
-        value={local ? workstationBudgets.Performance : estimate ?? `${money.format(gpu.rate)}/hr`}
-        unit={local ? "Upfront budget" : estimate ? "Estimated compute per month" : `${gpu.name} compute`}
+        choices={[`${loads[load]} · Deadline: ${deadlines[deadline]}`, estimate && gpu && `${count} ${training ? "runs" : "frames"}/month at ${minutes} min each on ${gpu.name}`].filter(Boolean).join(" · ")}
+        value={local ? workstationBudgets.Performance.label : estimate ?? (gpu ? `${money.format(gpu.rate)}/hr` : "Quote")}
+        unit={local ? "Upfront budget" : estimate ? "Estimated compute per month" : gpu ? `${gpu.name} on-demand` : "After sizing"}
+        budget={local}
         visual={local ? <WorkstationVisual tier="Performance" /> :
-          <FlowVisual type="cloud" steps={[training ? "Training run" : "Render queue", gpu.name, "Results"]} />}>
+          <FlowVisual type="cloud" steps={[training ? "Training run" : "Render queue", gpu?.name ?? "Cloud GPU", "Results"]} />}>
         {local
           ? training
             ? "Repeated small runs could fit a workstation. Test the chosen model, training method and batch size before sizing it."
@@ -349,34 +384,44 @@ function BatchWorkload({ training, questions }: { training: boolean; questions: 
             : "Rent capacity for a representative job and release it when processing ends."}
       </Recommendation>
       <div className={styles.plannerBody}>
-        <PricingTable title={local ? "Workstation starting specification" : "Cloud GPU options"} groups={local ?
-          [{ heading: "Starting spec to test", rows: [
+        {local ? <PricingTable title="Workstation starting specification" groups={[
+          { heading: "Starting spec to test", rows: [
             { name: "Graphics", value: "NVIDIA RTX · 24 GB+ VRAM" },
             { name: "System memory", value: "64 GB RAM" },
             { name: "Project storage", value: "2 TB NVMe SSD" },
-          ] }, ...(measuredRate ? [{ heading: "Cloud overflow", rows: [measuredRate] }] : [])] : [{ heading: "On-demand cloud GPUs", rows: rentalRows }]} />
+          ] },
+          { heading: "Rent instead", rows: [
+            ...(measuredRow ? [measuredRow] : rentInstead ? [gpuRow(rentInstead)] : []),
+            ...(breakEvenMonths ? [{ name: `Rental months to reach ${wholeDollars.format(performanceLow)}`, value: `${breakEvenMonths} months`, unit: "At the monthly estimate above" }] : []),
+          ] },
+        ]} /> : <PricingTable title="Cloud GPU options" groups={[{ heading: "On-demand cloud GPUs", rows: rentalRows }]} />}
+        {!gpuRates.length && <p className={styles.note}>Live GPU rates are unavailable right now.</p>}
         {estimate && <p className={styles.note}>Storage and transfers are additional.</p>}
-        {!local && <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
+        <MarketLink />
       </div>
       {questions}
     </div>
   </>;
 }
 
-function OpenModelWorkload({ startOnsite, questions }: { startOnsite: boolean; questions: ReactNode }) {
+// ── Open-weight models ──────────────────────────────────────────────────────
+
+const usageLabels = { regular: "Regular use, one short session at a time", occasional: "Occasional tests", shared: "Long documents or concurrent sessions" };
+
+function OpenModelWorkload({ startOnsite, gpuRates, questions }: { startOnsite: boolean; gpuRates: PlannerGpuRate[]; questions: ReactNode }) {
   const [onsite, setOnsite] = useState(startOnsite);
-  const [usage, setUsage] = useState<"regular" | "occasional" | "shared">("regular");
+  const [usage, setUsage] = useState<keyof typeof usageLabels>("regular");
   const [parameters, setParameters] = useState(8);
   const [precision, setPrecision] = useState(4);
   const weights = parameters * precision / 8;
   const target = Math.ceil(weights + Math.max(2, weights * 0.25));
-  const tier = target <= 16 ? "Essential" : target <= 32 ? "Performance" : "Studio";
-  const suitableGpus = cloudGpus.filter(gpu => gpu.memory >= target);
   const shared = usage === "shared";
+  const tier: Tier = shared || target > 32 ? "Studio" : target > 16 ? "Performance" : "Essential";
   const fitsRoutineLocalUse = usage === "regular" && target <= 96;
   const local = fitsRoutineLocalUse || onsite;
-  const sizingTier = shared ? "Studio" : tier;
-  const usageLabels = { regular: "Regular use, one short session at a time", occasional: "Occasional tests", shared: "Long documents or concurrent sessions" };
+  const suitable = gpuRates.filter(gpu => gpu.memory >= target);
+  const rental = cheapest(suitable);
+  const budget = workstationBudgets[tier];
 
   return <>
     <div className={styles.plannerInputs}>
@@ -408,11 +453,12 @@ function OpenModelWorkload({ startOnsite, questions }: { startOnsite: boolean; q
     </div>
     <div className={styles.plannerOutput}>
       <Recommendation service={local ? "workstation" : "cloud"}
-        title={local ? `${sizingTier} workstation` : "On-demand GPU rental"}
+        title={local ? `${tier} workstation` : "On-demand GPU rental"}
         choices={[`${parameters}B at ${precision}-bit`, usageLabels[usage], onsite && "On-site required"].filter(Boolean).join(" · ")}
-        value={local ? workstationBudgets[sizingTier] : undefined}
-        unit={local && sizingTier !== "Studio" ? "Upfront budget" : undefined}
-        visual={local ? <WorkstationVisual tier={sizingTier} /> :
+        value={local ? budget.label : rental ? `${money.format(rental.rate)}/hr` : "Quote"}
+        unit={local ? (budget.low ? "Upfront budget" : undefined) : rental ? `${rental.name} on-demand` : "Multi-GPU sizing"}
+        budget={local}
+        visual={local ? <WorkstationVisual tier={tier} /> :
           <FlowVisual type="cloud" steps={["Open-weight model", "Rented GPU", "Responses"]} />}>
         {shared ? "Use your longest inputs and busiest traffic to verify peak memory and response time." :
           target > 96 ? "Test a lower-precision model or a multi-GPU configuration." :
@@ -424,28 +470,36 @@ function OpenModelWorkload({ startOnsite, questions }: { startOnsite: boolean; q
             { name: "Model weights", value: `About ${weights} GB` },
             { name: "One short session", value: `At least ${target} GB VRAM`, unit: "Screening estimate" },
           ] },
-          ...(!local && suitableGpus.length ? [{ heading: "On-demand cloud GPUs", rows: gpuRateRows.filter(row => suitableGpus.some(gpu => gpu.name === row.name)) }] : []),
+          { heading: local ? "Rent instead" : "On-demand cloud GPUs", rows: local ? (rental ? [gpuRow(rental)] : []) : suitable.map(gpu => gpuRow(gpu)) },
         ]} />
-        {!local && !suitableGpus.length && <p className={styles.note}>This starting memory estimate is above the capacity of the GPUs shown in the rate table.</p>}
-        {!local && <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>}
+        {!suitable.length && <p className={styles.note}>{gpuRates.length ? "This starting memory estimate is above any single GPU in today’s rate table." : "Live GPU rates are unavailable right now."}</p>}
+        <MarketLink />
       </div>
       {questions}
     </div>
   </>;
 }
 
-export default function ComputePlanner({ listings, inquirySlotRef }: { listings: GpuListing[]; inquirySlotRef: Ref<HTMLDivElement> }) {
+// ── Planner ─────────────────────────────────────────────────────────────────
+
+export default function ComputePlanner({ listings, gpuRates, inquirySlotRef }: {
+  listings: GpuListing[]; gpuRates: PlannerGpuRate[]; inquirySlotRef: Ref<HTMLDivElement>;
+}) {
   const [workload, setWorkload] = useState<Workload>("rates");
   const [showAudit, setShowAudit] = useState(false);
   const [description, setDescription] = useState("");
   const [written, setWritten] = useState<WrittenRecommendation | null>(null);
-  const [startWith, setStartWith] = useState<keyof typeof serviceNames>();
+  const [startWith, setStartWith] = useState<Service>();
+  const [announcement, setAnnouncement] = useState("");
+  const { bill, upload, clear } = useBillExtraction();
   const billInput = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
   const taskSelect = useRef<HTMLSelectElement>(null);
   const writtenPanel = useRef<HTMLDivElement>(null);
+  const auditPanel = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
+  // Old links to /#market pointed at the market section that now lives on its own page.
   useEffect(() => {
     function openLegacyMarketLink() {
       if (window.location.hash === "#market") router.replace("/market-data");
@@ -459,100 +513,117 @@ export default function ComputePlanner({ listings, inquirySlotRef }: { listings:
     if (written) writtenPanel.current?.focus();
   }, [written]);
 
-  function openAudit() {
-    setShowAudit(true);
-  }
+  useEffect(() => {
+    if (showAudit) auditPanel.current?.focus();
+  }, [showAudit]);
 
-  function returnToPlanner() {
-    setShowAudit(false);
-    uploadButton.current?.focus();
-  }
-
-  function pickTask(task: Workload, service?: keyof typeof serviceNames) {
+  function pickTask(task: Workload, service?: Service) {
     setStartWith(service);
     setWritten(null);
     setShowAudit(false);
     setWorkload(task);
   }
 
+  function chooseBill(file: File | undefined) {
+    if (!file) return;
+    setShowAudit(true);
+    void upload(file);
+  }
+
+  function returnToPlanner() {
+    clear();
+    setShowAudit(false);
+    uploadButton.current?.focus();
+  }
+
   const plannedTask = written ? written.task ?? "rates" : workload;
-  const refinableTask = written?.service === "workstation" && (written.task === "renders" || written.task === "training")
-    ? undefined : written?.task;
+  const refinableTask = written?.service === "workstation" && (written.task === "renders" || written.task === "training") ? undefined : written?.task;
   const questions = <div className={styles.resultInquirySlot} ref={inquirySlotRef} />;
-  const guidedQuestions = showAudit || written ? null : questions;
+  const guidedActive = !showAudit && !written;
+  const reading = bill.status === "reading";
 
   return (
-    <section id="planner" className={styles.computePlanner} aria-labelledby="planner-heading">
-      <div className={styles.plannerHeader}>
-        <h2 id="planner-heading">What do you want to build?</h2>
-        <input type="hidden" form={studioInquiryFormId} name="plannedWorkload" value={showAudit ? "Cloud bill review" : plannedTask === "rates" ? "" : workloadOptions[plannedTask]} />
-        <div className={styles.plannerEntry}>
-          <label className={styles.plannerField}>Choose a task
-            <select ref={taskSelect} value={showAudit || written ? "rates" : workload} onChange={event => pickTask(event.target.value as Workload)}>
-              {(Object.entries(workloadOptions) as [Workload, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+    <Announce.Provider value={setAnnouncement}>
+      <section id="planner" className={styles.computePlanner} aria-labelledby="planner-heading">
+        <p className={styles.plannerSrOnly} role="status">{announcement}</p>
+        <div className={styles.plannerHeader}>
+          <h2 id="planner-heading">What do you want to build?</h2>
+          <input type="hidden" form={studioInquiryFormId} name="plannedWorkload" value={showAudit ? "Cloud bill review" : plannedTask === "rates" ? "" : workloadOptions[plannedTask]} />
+          <div className={styles.plannerEntry}>
+            <label className={styles.plannerField}>Choose a task
+              <select ref={taskSelect} value={guidedActive ? workload : "rates"} onChange={event => pickTask(event.target.value as Workload)}>
+                {(Object.entries(workloadOptions) as [Workload, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+        <InquiryPanelActive.Provider value={guidedActive}>
+          <div className={styles.plannerState} hidden={!guidedActive}>
+            {workload === "rates" && <DefaultPrices gpuRates={gpuRates} />}
+            {(workload === "documents" || workload === "agent") && <HostedWorkload key={`${workload}-${startWith}`} agent={workload === "agent"} startWith={startWith} questions={guidedActive ? questions : null} />}
+            {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} gpuRates={gpuRates} questions={guidedActive ? questions : null} />}
+            {workload === "model" && <OpenModelWorkload key={startWith} startOnsite={startWith === "workstation"} gpuRates={gpuRates} questions={guidedActive ? questions : null} />}
+          </div>
+        </InquiryPanelActive.Provider>
+        <div className={styles.plannerProject}>
+          <div className={styles.plannerOr}>OR</div>
+          <label className={styles.plannerField} htmlFor="project-description">Describe your project or current setup
+            <textarea id="project-description" name="description" form={studioInquiryFormId}
+              rows={3} maxLength={1500} value={description} placeholder="For example, one H100 for batch jobs, or a weekly report to automate."
+              onChange={event => {
+                setDescription(event.target.value);
+                if (written) setWritten(null);
+              }} />
           </label>
+          <button type="button" className={styles.action} disabled={!description.trim()} onClick={() => {
+            setShowAudit(false);
+            setWritten(recommendFromDescription(description.trim()));
+          }}>Get a recommendation</button>
         </div>
-      </div>
-      <fieldset className={styles.plannerState} hidden={showAudit || !!written} disabled={showAudit || !!written} aria-label="Task choices and recommendation">
-        {workload === "rates" && <DefaultPrices />}
-        {(workload === "documents" || workload === "agent") && <HostedWorkload key={`${workload}-${startWith}`} agent={workload === "agent"} startWith={startWith} questions={guidedQuestions} />}
-        {(workload === "renders" || workload === "training") && <BatchWorkload key={workload} training={workload === "training"} questions={guidedQuestions} />}
-        {workload === "model" && <OpenModelWorkload key={startWith} startOnsite={startWith === "workstation"} questions={guidedQuestions} />}
-      </fieldset>
-      <div className={styles.plannerProject}>
-        <div className={styles.plannerOr}>OR</div>
-        <label className={styles.plannerField} htmlFor="project-description">Describe your project or current setup
-          <textarea id="project-description" name="description" form={studioInquiryFormId}
-            rows={3} maxLength={1500} value={description} placeholder="For example, one H100 for batch jobs, or a weekly report to automate."
-            onChange={event => {
-              setDescription(event.target.value);
-              if (written) setWritten(null);
+        {written && !showAudit && <div ref={writtenPanel} className={styles.plannerOutput} tabIndex={-1} aria-label="Recommendation for your description">
+          {written.service ? <Recommendation service={written.service} title={written.title} choices="From project description"
+            visual={written.service === "workstation" ? <WorkstationVisual tier="Performance" /> :
+              written.service === "tools" ? <FlowVisual type="tools" steps={["Source material", "AI setup", "Team review"]} /> :
+                <FlowVisual type="cloud" steps={written.upload ? ["Your bill", "Market rates", "Comparison"] : ["Your software", "Model API", "Response"]} />}>
+            {written.detail}
+          </Recommendation> : <div className={styles.plannerRecommendation}>
+            <div><p className={styles.plannerKicker}>Project description</p><h3>{written.title}</h3><p>{written.detail}</p></div>
+          </div>}
+          {(written.upload || refinableTask) && <div className={styles.plannerBody}>
+            {written.upload ? <button type="button" className={styles.plannerUploadButton} disabled={reading} onClick={() => billInput.current?.click()}>
+              <FileUp size={18} aria-hidden="true" /> Upload your bill
+            </button> : refinableTask && <button type="button" className={styles.plannerResultLink} onClick={() => {
+              pickTask(refinableTask, written.service);
+              taskSelect.current?.focus();
+            }}>Add details for an estimate ↗</button>}
+          </div>}
+          {questions}
+        </div>}
+        <div id="audit" className={styles.plannerUploadOption}>
+          <div className={styles.plannerOr}>OR</div>
+          <div className={styles.plannerUpload}>
+            <p>Already paying for cloud?</p>
+            <button ref={uploadButton} type="button" className={styles.plannerUploadButton} disabled={reading} onClick={() => billInput.current?.click()}>
+              <FileUp size={18} aria-hidden="true" /> {reading ? "Reading your bill…" : "Upload your bill"}
+            </button>
+            <small className={styles.plannerUploadNote}>PDF up to 3 MB, or CSV</small>
+            <input ref={billInput} type="file" aria-label="Upload your bill" accept={BILL_ACCEPT} hidden onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              chooseBill(file);
             }} />
-        </label>
-        <button type="button" className={styles.action} disabled={!description.trim()} onClick={() => {
-          setShowAudit(false);
-          setWritten(recommendFromDescription(description.trim()));
-        }}>Get a recommendation</button>
-      </div>
-      {written && !showAudit && <div ref={writtenPanel} className={styles.plannerOutput} tabIndex={-1} aria-label="Recommendation for your description">
-        {written.service ? <Recommendation service={written.service} title={written.title} choices="From project description"
-          visual={written.service === "workstation" ? <WorkstationVisual tier="Performance" /> :
-            written.service === "tools" ? <FlowVisual type="tools" steps={["Source material", "AI setup", "Team review"]} /> :
-              <FlowVisual type="cloud" steps={["Your software", "Model API", "Response"]} />}>
-          {written.detail}
-        </Recommendation> : <div className={styles.plannerRecommendation} aria-live="polite">
-          <div><p className={styles.plannerKicker}>Project description</p><h3>{written.title}</h3><p>{written.detail}</p></div>
-        </div>}
-        {refinableTask && <div className={styles.plannerBody}>
-          <button type="button" className={styles.plannerResultLink} onClick={() => {
-            pickTask(refinableTask, written.service);
-            taskSelect.current?.focus();
-          }}>Add details for an estimate ↗</button>
-        </div>}
-        {questions}
-      </div>}
-      <div id="audit" className={styles.plannerUploadOption}>
-        <div className={styles.plannerOr}>OR</div>
-        <div className={styles.plannerUpload}>
-          <p>Already paying for cloud?</p>
-          <button ref={uploadButton} type="button" className={styles.plannerUploadButton} onClick={() => billInput.current?.click()}>
-            <FileUp size={18} aria-hidden="true" /> Upload your bill
-          </button>
-          <small className={styles.plannerUploadNote}>PDF or CSV</small>
+          </div>
         </div>
-      </div>
-      <div id="planner-audit-panel" className={`${styles.plannerOutput} ${styles.plannerAudit}`} hidden={!showAudit}>
-        <div className={styles.plannerHeading}>
-          <h3>Cloud bill audit</h3>
-          <button type="button" className={styles.textAction} onClick={returnToPlanner}>
-            Back to {written ? "your recommendation" : workload === "rates" ? "cloud pricing" : "your estimate"}
-          </button>
-        </div>
-        <AuditTool listings={listings} studio studioUploadRef={billInput} onStudioUpload={openAudit} onStudioClearBill={returnToPlanner}
-          studioInquiry={showAudit ? questions : null} />
-        <div id="audit-results-portal" />
-      </div>
-    </section>
+        {showAudit && bill.status !== "idle" && <div ref={auditPanel} tabIndex={-1} className={`${styles.plannerOutput} ${styles.plannerAudit}`} aria-labelledby="audit-heading">
+          <div className={styles.plannerHeading}>
+            <h3 id="audit-heading">Cloud bill audit</h3>
+            <button type="button" className={styles.textAction} onClick={returnToPlanner}>
+              Back to {written ? "your recommendation" : workload === "rates" ? "cloud pricing" : "your estimate"}
+            </button>
+          </div>
+          <BillAudit bill={bill} listings={listings} onClear={returnToPlanner} inquiry={questions} />
+        </div>}
+      </section>
+    </Announce.Provider>
   );
 }

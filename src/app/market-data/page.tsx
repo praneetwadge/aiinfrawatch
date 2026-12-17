@@ -5,7 +5,10 @@ import { getLatestGpuListings } from "@/lib/db/queries";
 import styles from "../studio.module.css";
 
 export const revalidate = 300;
-export const metadata: Metadata = { title: "GPU market prices" };
+export const metadata: Metadata = {
+  title: "GPU market prices",
+  openGraph: { title: "GPU market prices · AIInfraWatch" },
+};
 
 export default async function MarketDataPage() {
   const listings = await getLatestGpuListings({ limit: 4000 }).catch(() => []);
