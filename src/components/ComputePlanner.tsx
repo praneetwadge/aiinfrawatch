@@ -141,7 +141,7 @@ function WorkstationVisual({ tier }: { tier: Tier }) {
   return <Image className={styles.plannerImage} src={workstationImages[tier].src} alt={workstationImages[tier].alt} width={1200} height={800} sizes="(min-width: 760px) 620px, 95vw" />;
 }
 
-// Small illustration for each planner task, shown beside the steps.
+// Small illustration for each planner task, shown beside the task picker.
 const taskThumbs: Record<BuildTask, string> = {
   documents: "/use-documents.jpg",
   agent: "/studio-workflow.jpg",
@@ -150,13 +150,11 @@ const taskThumbs: Record<BuildTask, string> = {
   training: "/use-training.jpg",
 };
 
-function FlowVisual({ type, steps, task }: { type: "cloud" | "tools"; steps: [string, string, string]; task?: BuildTask }) {
+function FlowVisual({ type, steps }: { type: "cloud" | "tools"; steps: [string, string, string] }) {
   const Icon = type === "cloud" ? Cloud : Workflow;
   return (
     <div className={styles.plannerFlow} role="img" aria-label={steps.join(", then ")}>
-      {task
-        ? <Image className={styles.plannerFlowThumb} src={taskThumbs[task]} width={112} height={56} alt="" aria-hidden="true" />
-        : <Icon className={styles.plannerFlowIcon} size={28} aria-hidden="true" />}
+      <Icon className={styles.plannerFlowIcon} size={28} aria-hidden="true" />
       <div aria-hidden="true">
         <span>{steps[0]}</span><ArrowRight size={14} />
         <span>{steps[1]}</span><ArrowRight size={14} />
@@ -269,7 +267,7 @@ function HostedWorkload({ agent, startWith, questions }: { agent: boolean; start
       {route === "tools" && <>
         <Recommendation service="tools" title={agent ? "Workflow setup" : "Document assistant"} value="Scoped quote" unit="Setup and handoff"
           choices={`Existing apps · ${teamSize}`}
-          visual={<FlowVisual type="tools" task={agent ? "agent" : "documents"} steps={agent ? ["Source apps", "Draft or automate", "Team review"] : ["Project files", "Find answers", "Check sources"]} />}>
+          visual={<FlowVisual type="tools" steps={agent ? ["Source apps", "Draft or automate", "Team review"] : ["Project files", "Find answers", "Check sources"]} />}>
           {team === "large" ? "Pilot with one team in its existing apps before rolling out more widely." :
             agent ? "Connect the apps your team uses and add a review step before updates go out." :
               "Give your team answers from approved files, with links to the source documents."}
@@ -300,7 +298,7 @@ function HostedWorkload({ agent, startWith, questions }: { agent: boolean; start
       {route === "api" && <>
         <Recommendation service="cloud" title="Hosted model API" value={estimate(first)} unit={`${first.name} usage per month`}
           choices={`Custom software · ${taskRange} ${agent ? "workflow runs" : "questions"} per month`}
-          visual={<FlowVisual type="cloud" task={agent ? "agent" : "documents"} steps={["Your software", "Model API", "Response"]} />}>
+          visual={<FlowVisual type="cloud" steps={["Your software", "Model API", "Response"]} />}>
           Add model calls to your application and test response time and quality with real tasks.
         </Recommendation>
         <div className={styles.plannerBody}>
@@ -385,7 +383,7 @@ function BatchWorkload({ training, gpuRates, questions }: { training: boolean; g
         unit={local ? "Upfront budget" : estimate ? "Estimated compute per month" : gpu ? `${gpu.name} on-demand` : "After sizing"}
         budget={local}
         visual={local ? <WorkstationVisual tier="Performance" /> :
-          <FlowVisual type="cloud" task={training ? "training" : "renders"} steps={[training ? "Training run" : "Render queue", gpu?.name ?? "Cloud GPU", "Results"]} />}>
+          <FlowVisual type="cloud" steps={[training ? "Training run" : "Render queue", gpu?.name ?? "Cloud GPU", "Results"]} />}>
         {local
           ? training
             ? "Repeated small runs could fit a workstation. Test the chosen model, training method and batch size before sizing it."
@@ -470,7 +468,7 @@ function OpenModelWorkload({ startOnsite, gpuRates, questions }: { startOnsite: 
         unit={local ? (budget.low ? "Upfront budget" : undefined) : rental ? `${rental.name} on-demand` : "Multi-GPU sizing"}
         budget={local}
         visual={local ? <WorkstationVisual tier={tier} /> :
-          <FlowVisual type="cloud" task="model" steps={["Open-weight model", "Rented GPU", "Responses"]} />}>
+          <FlowVisual type="cloud" steps={["Open-weight model", "Rented GPU", "Responses"]} />}>
         {shared ? "Use your longest inputs and busiest traffic to verify peak memory and response time." :
           target > 96 ? "Test a lower-precision model or a multi-GPU configuration." :
             "Check the exact model and runtime with a real prompt before choosing hardware."}
@@ -561,11 +559,14 @@ export default function ComputePlanner({ listings, gpuRates, inquirySlotRef }: {
           <h2 id="planner-heading">What do you want to build?</h2>
           <input type="hidden" form={studioInquiryFormId} name="plannedWorkload" value={showAudit ? "Cloud bill review" : plannedTask === "rates" ? "" : workloadOptions[plannedTask]} />
           <div className={styles.plannerEntry}>
-            <label className={styles.plannerField}>Choose a task
-              <select ref={taskSelect} value={guidedActive ? workload : "rates"} onChange={event => pickTask(event.target.value as Workload)}>
-                {(Object.entries(workloadOptions) as [Workload, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
+            <div className={styles.plannerTaskRow}>
+              <label className={styles.plannerField}>Choose a task
+                <select ref={taskSelect} value={guidedActive ? workload : "rates"} onChange={event => pickTask(event.target.value as Workload)}>
+                  {(Object.entries(workloadOptions) as [Workload, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              {guidedActive && workload !== "rates" && <Image key={workload} className={styles.plannerTaskThumb} src={taskThumbs[workload]} width={88} height={44} alt="" aria-hidden="true" />}
+            </div>
           </div>
         </div>
         <InquiryPanelActive.Provider value={guidedActive}>
@@ -594,8 +595,8 @@ export default function ComputePlanner({ listings, gpuRates, inquirySlotRef }: {
         {written && !showAudit && <div ref={writtenPanel} className={styles.plannerOutput} tabIndex={-1} aria-label="Recommendation for your description">
           {written.service ? <Recommendation service={written.service} title={written.title} choices="From project description"
             visual={written.service === "workstation" ? <WorkstationVisual tier="Performance" /> :
-              written.service === "tools" ? <FlowVisual type="tools" task={written.task} steps={["Source material", "AI setup", "Team review"]} /> :
-                <FlowVisual type="cloud" task={written.upload ? undefined : written.task} steps={written.upload ? ["Your bill", "Market rates", "Comparison"] : ["Your software", "Model API", "Response"]} />}>
+              written.service === "tools" ? <FlowVisual type="tools" steps={["Source material", "AI setup", "Team review"]} /> :
+                <FlowVisual type="cloud" steps={written.upload ? ["Your bill", "Market rates", "Comparison"] : ["Your software", "Model API", "Response"]} />}>
             {written.detail}
           </Recommendation> : <div className={styles.plannerRecommendation}>
             <div><p className={styles.plannerKicker}>Project description</p><h3>{written.title}</h3><p>{written.detail}</p></div>
