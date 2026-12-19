@@ -143,11 +143,11 @@ function WorkstationVisual({ tier }: { tier: Tier }) {
 
 // Small illustration for each planner task, shown beside the steps.
 const taskThumbs: Record<BuildTask, string> = {
-  documents: "/use-documents.svg",
+  documents: "/use-documents.jpg",
   agent: "/studio-workflow.jpg",
-  model: "/use-model.svg",
-  renders: "/use-renders.svg",
-  training: "/use-training.svg",
+  model: "/use-model.jpg",
+  renders: "/use-renders.jpg",
+  training: "/use-training.jpg",
 };
 
 function FlowVisual({ type, steps, task }: { type: "cloud" | "tools"; steps: [string, string, string]; task?: BuildTask }) {
@@ -155,7 +155,7 @@ function FlowVisual({ type, steps, task }: { type: "cloud" | "tools"; steps: [st
   return (
     <div className={styles.plannerFlow} role="img" aria-label={steps.join(", then ")}>
       {task
-        ? <Image className={styles.plannerFlowThumb} src={taskThumbs[task]} width={112} height={56} alt="" aria-hidden="true" unoptimized={taskThumbs[task].endsWith(".svg")} />
+        ? <Image className={styles.plannerFlowThumb} src={taskThumbs[task]} width={112} height={56} alt="" aria-hidden="true" />
         : <Icon className={styles.plannerFlowIcon} size={28} aria-hidden="true" />}
       <div aria-hidden="true">
         <span>{steps[0]}</span><ArrowRight size={14} />

@@ -119,7 +119,7 @@ export default function StudioServices({ listings, gpuRates }: { listings: GpuLi
       <div className={styles.wrap}>
         <div className={styles.servicePair}>
           <section id="cloud" className={`${styles.serviceCard} ${styles.cloudCard}`}>
-            <Image className={styles.serviceImage} src="/cloud-rack.svg" width={1200} height={800} alt="A server rack holding a network switch, GPU servers and storage" unoptimized />
+            <Image className={styles.serviceImage} src="/cloud-rack.jpg" width={1200} height={800} sizes="(min-width: 760px) 48vw, 95vw" alt="A server rack holding a network switch, GPU servers and storage" />
             <div className={styles.serviceBody}>
             <h2>{serviceNames.cloud}</h2>
             <p>Find GPU capacity, deploy open-weight models or connect to a managed model API.</p>

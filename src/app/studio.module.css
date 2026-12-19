@@ -176,7 +176,12 @@
 .plannerPrice { border-left: 1px solid #cdd5c6; padding-left: 14px; }
 .plannerPrice strong { display: block; font: 400 clamp(21px, 4vw, 31px)/1.16 var(--font-serif); letter-spacing: -.035em; white-space: nowrap; }
 .plannerPrice small { color: #515a4c; font-size: 11px; }
-.plannerImage { display: block; align-self: start; width: 100%; height: auto; object-fit: contain; background: var(--planner-soft); }
+.plannerImage { display: block; align-self: start; width: calc(100% - 2 * var(--planner-padding)); height: auto; margin: var(--planner-padding); border-radius: 6px; object-fit: contain; background: var(--planner-soft); }
+/* Workstation results read specs first, then the photo, then the inquiry. */
+.plannerOutput:has(> .plannerImage) { display: flex; flex-direction: column; }
+.plannerOutput:has(> .plannerImage) > .plannerRecommendation { order: -1; }
+.plannerOutput:has(> .plannerImage) > .plannerImage { order: 1; }
+.plannerOutput:has(> .plannerImage) > .resultInquirySlot { order: 2; }
 .plannerFlow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px var(--planner-padding); color: #515a4c; border-bottom: 1px solid var(--line); }
 .plannerFlowIcon { flex: none; }
 .plannerFlowThumb { flex: none; display: block; width: 112px; height: 56px; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: var(--planner-soft); }
@@ -260,8 +265,10 @@
   .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 44px; }
 }
 @media (min-width: 1000px) {
-  .plannerOutput:has(> .plannerImage) { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); grid-template-rows: auto auto 1fr; }
+  .plannerOutput:has(> .plannerImage) { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); grid-template-rows: auto auto 1fr; }
   .plannerOutput:has(> .plannerImage) > :is(.plannerRecommendation, .resultInquirySlot) { grid-column: 1 / -1; }
+  .plannerOutput:has(> .plannerImage) > .plannerBody { grid-column: 1; grid-row: 2; }
+  .plannerOutput:has(> .plannerImage) > .plannerImage { grid-column: 2; grid-row: 2; margin-left: 0; }
   .resultInquirySlot { align-self: start; }
 }
 @media (max-width: 540px), (min-width: 760px) and (max-width: 970px) {
@@ -270,6 +277,7 @@
 }
 @media (max-width: 540px) {
   .plannerFlowThumb { width: 84px; height: 42px; }
+  .plannerImage { aspect-ratio: 2; object-fit: cover; }
   .header nav { gap: 6px 13px; }
 }
 .plannerAudit .resultInquiry { margin: var(--planner-padding) calc(-1 * var(--planner-padding)) calc(-1 * var(--planner-padding)); }
