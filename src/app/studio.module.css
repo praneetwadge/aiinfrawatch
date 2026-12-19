@@ -78,7 +78,10 @@
 .imageNote { color: #625e53; margin-top: 12px; font-size: 12px; }
 .services { background: #eee8dc; }
 .servicePair { display: grid; gap: var(--block-gap); }
-.cloudCard, .toolsCard { border: 1px solid var(--line); padding: var(--block-space); }
+.cloudCard, .toolsCard { border: 1px solid var(--line); }
+.serviceCard { display: flex; flex-direction: column; }
+.serviceImage { display: block; width: 100%; height: auto; aspect-ratio: 1.6; object-fit: cover; background: #dfd8c9; border-bottom: 1px solid var(--line); }
+.serviceBody { padding: var(--block-space); }
 .cloudCard { background: #fffdf7; }
 .toolsCard { background: #e3e8dc; border-color: #cdd5c6; }
 .servicePair h2 { margin: 0 0 8px; font-size: clamp(26px, 3.2vw, 39px); }
@@ -105,7 +108,15 @@
 .plannerEntry, .plannerInputs, .plannerExtra { display: grid; gap: 10px; align-content: start; }
 .plannerEntry { margin-top: 14px; }
 .plannerInputs { padding: 0 var(--planner-padding) var(--planner-padding); }
-.plannerOutput { min-width: 0; border-top: 1px solid var(--line); }
+/* The result sits in its own inset panel so the coloured recommendation bar never touches the inputs or the card edge. */
+.plannerOutput {
+  min-width: 0;
+  margin: 0 var(--planner-padding) var(--planner-padding);
+  overflow: hidden;
+  background: var(--planner-paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .plannerExtra { margin-block: 6px 9px; }
 .plannerInputs .textAudit { margin-top: 0; }
 .plannerField, .plannerUpload { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: 12px; color: #515a4c; }
@@ -240,7 +251,7 @@
   .plannerInputs { grid-area: 2 / 1; }
   .plannerProject { grid-area: 3 / 1; }
   .plannerUploadOption { grid-area: 4 / 1; align-self: start; }
-  .plannerOutput { grid-area: 1 / 2 / 5 / 3; border-top: 0; border-left: 1px solid var(--line); }
+  .plannerOutput { grid-area: 1 / 2 / 5 / 3; margin: var(--planner-padding) var(--planner-padding) var(--planner-padding) 0; }
   .resultInquiry .form fieldset { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .resultInquiry .form .note { grid-column: 1 / -1; grid-row: 2; }
 }

@@ -118,7 +118,9 @@ export default function StudioServices({ listings, gpuRates }: { listings: GpuLi
     <div className={styles.servicePairSection}>
       <div className={styles.wrap}>
         <div className={styles.servicePair}>
-          <section id="cloud" className={styles.cloudCard}>
+          <section id="cloud" className={`${styles.serviceCard} ${styles.cloudCard}`}>
+            <Image className={styles.serviceImage} src="/cloud-rack.svg" width={1200} height={800} alt="A server rack holding a network switch, GPU servers and storage" unoptimized />
+            <div className={styles.serviceBody}>
             <h2>{serviceNames.cloud}</h2>
             <p>Find GPU capacity, deploy open-weight models or connect to a managed model API.</p>
             <ul className={styles.toolBrands} aria-label="Example cloud providers and infrastructure tools" role="list">
@@ -129,8 +131,11 @@ export default function StudioServices({ listings, gpuRates }: { listings: GpuLi
               <li>Google Cloud</li>
               <li>Lambda</li>
             </ul>
+            </div>
           </section>
-          <section id="ai-tools" className={styles.toolsCard}>
+          <section id="ai-tools" className={`${styles.serviceCard} ${styles.toolsCard}`}>
+            <Image className={styles.serviceImage} src="/studio-workflow.jpg" width={1200} height={800} sizes="(min-width: 760px) 48vw, 95vw" alt="A stack of documents feeding through a small control box to a finished page marked with a check" />
+            <div className={styles.serviceBody}>
             <h2>{serviceNames.tools}</h2>
             <p>Set up assistants and automations that work in the apps your team already uses.</p>
             <ul className={styles.toolBrands} aria-label="Examples of tools we configure" role="list">
@@ -146,6 +151,7 @@ export default function StudioServices({ listings, gpuRates }: { listings: GpuLi
               <li>Microsoft Copilot Studio</li>
               <li>Microsoft Foundry</li>
             </ul>
+            </div>
           </section>
         </div>
       </div>
