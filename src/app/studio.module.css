@@ -179,6 +179,7 @@
 .plannerImage { display: block; align-self: start; width: 100%; height: auto; object-fit: contain; background: var(--planner-soft); }
 .plannerFlow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px var(--planner-padding); color: #515a4c; border-bottom: 1px solid var(--line); }
 .plannerFlowIcon { flex: none; }
+.plannerFlowThumb { flex: none; display: block; width: 112px; height: 56px; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: var(--planner-soft); }
 .plannerFlow div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .plannerFlow span { font-size: 12px; font-weight: 600; }
 .plannerTable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
@@ -268,6 +269,7 @@
   .plannerPrice { border-left: 0; border-top: 1px solid #cdd5c6; padding: 8px 0 0; }
 }
 @media (max-width: 540px) {
+  .plannerFlowThumb { width: 84px; height: 42px; }
   .header nav { gap: 6px 13px; }
 }
 .plannerAudit .resultInquiry { margin: var(--planner-padding) calc(-1 * var(--planner-padding)) calc(-1 * var(--planner-padding)); }
