@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { readJson } from "@/lib/client/read-json";
@@ -30,6 +31,9 @@ const collections = [
     budget: workstationBudgets.Studio.label,
   },
 ] as const;
+
+// GPU clouds tracked in the daily price index (see /market-data).
+const neoclouds = ["CoreWeave", "Lambda", "Crusoe", "Nebius", "Vast.ai", "Voltage Park", "TensorDock", "Paperspace", "GMI Cloud"];
 
 export default function StudioServices({ listings, gpuRates }: { listings: GpuListing[]; gpuRates: PlannerGpuRate[] }) {
   const [status, setStatus] = useState("");
@@ -124,13 +128,14 @@ export default function StudioServices({ listings, gpuRates }: { listings: GpuLi
             <h2>{serviceNames.cloud}</h2>
             <p>Find GPU capacity, deploy open-weight models or connect to a managed model API.</p>
             <ul className={styles.toolBrands} aria-label="Example cloud providers and infrastructure tools" role="list">
-              <li><Image src="/cloud-runpod.svg" width={419} height={93} alt="Runpod" unoptimized /></li>
+              <li><Link href="/market-data"><Image src="/cloud-runpod.svg" width={419} height={93} alt="Runpod" unoptimized /></Link></li>
+              {neoclouds.map(name => <li key={name}><Link href="/market-data">{name}</Link></li>)}
               <li><Image src="/cloud-kubernetes.svg" width={447} height={116} alt="Kubernetes" unoptimized /></li>
               <li>Amazon Web Services</li>
               <li>Microsoft Azure</li>
               <li>Google Cloud</li>
-              <li>Lambda</li>
             </ul>
+            <Link className={styles.plannerResultLink} href="/market-data">Compare neocloud GPU prices, updated daily →</Link>
             </div>
           </section>
           <section id="ai-tools" className={`${styles.serviceCard} ${styles.toolsCard}`}>
