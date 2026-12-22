@@ -78,7 +78,10 @@
 .imageNote { color: #625e53; margin-top: 12px; font-size: 12px; }
 .services { background: #eee8dc; }
 .servicePair { display: grid; gap: var(--block-gap); }
-.cloudCard, .toolsCard { border: 1px solid var(--line); padding: var(--block-space); }
+.cloudCard, .toolsCard { border: 1px solid var(--line); }
+.serviceCard { display: flex; flex-direction: column; }
+.serviceImage { display: block; width: 100%; height: auto; aspect-ratio: 1.6; object-fit: cover; background: #dfd8c9; border-bottom: 1px solid var(--line); }
+.serviceBody { padding: var(--block-space); }
 .cloudCard { background: #fffdf7; }
 .toolsCard { background: #e3e8dc; border-color: #cdd5c6; }
 .servicePair h2 { margin: 0 0 8px; font-size: clamp(26px, 3.2vw, 39px); }
@@ -105,7 +108,15 @@
 .plannerEntry, .plannerInputs, .plannerExtra { display: grid; gap: 10px; align-content: start; }
 .plannerEntry { margin-top: 14px; }
 .plannerInputs { padding: 0 var(--planner-padding) var(--planner-padding); }
-.plannerOutput { min-width: 0; border-top: 1px solid var(--line); }
+/* The result sits in its own inset panel so the coloured recommendation bar never touches the inputs or the card edge. */
+.plannerOutput {
+  min-width: 0;
+  margin: 0 var(--planner-padding) var(--planner-padding);
+  overflow: hidden;
+  background: var(--planner-paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .plannerExtra { margin-block: 6px 9px; }
 .plannerInputs .textAudit { margin-top: 0; }
 .plannerField, .plannerUpload { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: 12px; color: #515a4c; }
@@ -165,9 +176,17 @@
 .plannerPrice { border-left: 1px solid #cdd5c6; padding-left: 14px; }
 .plannerPrice strong { display: block; font: 400 clamp(21px, 4vw, 31px)/1.16 var(--font-serif); letter-spacing: -.035em; white-space: nowrap; }
 .plannerPrice small { color: #515a4c; font-size: 11px; }
-.plannerImage { display: block; align-self: start; width: 100%; height: auto; object-fit: contain; background: var(--planner-soft); }
+.plannerImage { display: block; align-self: start; width: calc(100% - 2 * var(--planner-padding)); height: auto; margin: var(--planner-padding); border-radius: 6px; object-fit: contain; background: var(--planner-soft); }
+/* Workstation results read specs first, then the photo, then the inquiry. */
+.plannerOutput:has(> .plannerImage) { display: flex; flex-direction: column; }
+.plannerOutput:has(> .plannerImage) > .plannerRecommendation { order: -1; }
+.plannerOutput:has(> .plannerImage) > .plannerImage { order: 1; }
+.plannerOutput:has(> .plannerImage) > .resultInquirySlot { order: 2; }
 .plannerFlow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px var(--planner-padding); color: #515a4c; border-bottom: 1px solid var(--line); }
 .plannerFlowIcon { flex: none; }
+.plannerTaskRow { display: flex; align-items: flex-end; gap: 10px; }
+.plannerTaskRow > label { flex: 1; min-width: 0; }
+.plannerTaskThumb { flex: none; display: block; width: 88px; height: 44px; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: var(--planner-soft); }
 .plannerFlow div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .plannerFlow span { font-size: 12px; font-weight: 600; }
 .plannerTable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
@@ -191,6 +210,9 @@
 .textAudit[open] summary { margin-bottom: 4px; }
 .toolBrands { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; margin-top: 12px; }
 .toolBrands li { min-height: 34px; display: flex; align-items: center; padding: 6px 8px; background: #fffdf7; border: 1px solid #d8ddd0; font-size: 12px; font-weight: 600; }
+.toolBrands a { color: inherit; text-decoration: none; display: flex; align-items: center; }
+.toolBrands a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.toolBrands + .plannerResultLink { display: inline-block; margin-top: 12px; }
 .toolBrands img { display: block; width: auto; min-width: 64px; max-width: 108px; height: 19px; object-fit: contain; }
 .modelFilter { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 13px; }
 .plannerInputs .modelFilter { margin-top: 0; }
@@ -240,7 +262,7 @@
   .plannerInputs { grid-area: 2 / 1; }
   .plannerProject { grid-area: 3 / 1; }
   .plannerUploadOption { grid-area: 4 / 1; align-self: start; }
-  .plannerOutput { grid-area: 1 / 2 / 5 / 3; border-top: 0; border-left: 1px solid var(--line); }
+  .plannerOutput { grid-area: 1 / 2 / 5 / 3; margin: var(--planner-padding) var(--planner-padding) var(--planner-padding) 0; }
   .resultInquiry .form fieldset { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .resultInquiry .form .note { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -248,8 +270,10 @@
   .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 44px; }
 }
 @media (min-width: 1000px) {
-  .plannerOutput:has(> .plannerImage) { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); grid-template-rows: auto auto 1fr; }
+  .plannerOutput:has(> .plannerImage) { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); grid-template-rows: auto auto 1fr; }
   .plannerOutput:has(> .plannerImage) > :is(.plannerRecommendation, .resultInquirySlot) { grid-column: 1 / -1; }
+  .plannerOutput:has(> .plannerImage) > .plannerBody { grid-column: 1; grid-row: 2; }
+  .plannerOutput:has(> .plannerImage) > .plannerImage { grid-column: 2; grid-row: 2; margin-left: 0; }
   .resultInquirySlot { align-self: start; }
 }
 @media (max-width: 540px), (min-width: 760px) and (max-width: 970px) {
@@ -257,6 +281,9 @@
   .plannerPrice { border-left: 0; border-top: 1px solid #cdd5c6; padding: 8px 0 0; }
 }
 @media (max-width: 540px) {
+  .plannerImage { aspect-ratio: 2; object-fit: cover; }
+  .plannerTaskRow { flex-direction: column; align-items: stretch; }
+  .plannerTaskThumb { width: 120px; height: 60px; }
   .header nav { gap: 6px 13px; }
 }
 .plannerAudit .resultInquiry { margin: var(--planner-padding) calc(-1 * var(--planner-padding)) calc(-1 * var(--planner-padding)); }

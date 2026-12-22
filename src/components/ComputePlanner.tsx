@@ -141,6 +141,15 @@ function WorkstationVisual({ tier }: { tier: Tier }) {
   return <Image className={styles.plannerImage} src={workstationImages[tier].src} alt={workstationImages[tier].alt} width={1200} height={800} sizes="(min-width: 760px) 620px, 95vw" />;
 }
 
+// Small illustration for each planner task, shown beside the task picker.
+const taskThumbs: Record<BuildTask, string> = {
+  documents: "/use-documents.jpg",
+  agent: "/studio-workflow.jpg",
+  model: "/use-model.jpg",
+  renders: "/use-renders.jpg",
+  training: "/use-training.jpg",
+};
+
 function FlowVisual({ type, steps }: { type: "cloud" | "tools"; steps: [string, string, string] }) {
   const Icon = type === "cloud" ? Cloud : Workflow;
   return (
@@ -550,11 +559,14 @@ export default function ComputePlanner({ listings, gpuRates, inquirySlotRef }: {
           <h2 id="planner-heading">What do you want to build?</h2>
           <input type="hidden" form={studioInquiryFormId} name="plannedWorkload" value={showAudit ? "Cloud bill review" : plannedTask === "rates" ? "" : workloadOptions[plannedTask]} />
           <div className={styles.plannerEntry}>
-            <label className={styles.plannerField}>Choose a task
-              <select ref={taskSelect} value={guidedActive ? workload : "rates"} onChange={event => pickTask(event.target.value as Workload)}>
-                {(Object.entries(workloadOptions) as [Workload, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
+            <div className={styles.plannerTaskRow}>
+              <label className={styles.plannerField}>Choose a task
+                <select ref={taskSelect} value={guidedActive ? workload : "rates"} onChange={event => pickTask(event.target.value as Workload)}>
+                  {(Object.entries(workloadOptions) as [Workload, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              {guidedActive && workload !== "rates" && <Image key={workload} className={styles.plannerTaskThumb} src={taskThumbs[workload]} width={88} height={44} alt="" aria-hidden="true" />}
+            </div>
           </div>
         </div>
         <InquiryPanelActive.Provider value={guidedActive}>

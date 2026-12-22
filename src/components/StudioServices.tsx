@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { readJson } from "@/lib/client/read-json";
@@ -30,6 +31,9 @@ const collections = [
     budget: workstationBudgets.Studio.label,
   },
 ] as const;
+
+// GPU clouds tracked in the daily price index (see /market-data).
+const neoclouds = ["CoreWeave", "Lambda", "Crusoe", "Nebius", "Vast.ai", "Voltage Park", "TensorDock", "Paperspace", "GMI Cloud"];
 
 export default function StudioServices({ listings, gpuRates }: { listings: GpuListing[]; gpuRates: PlannerGpuRate[] }) {
   const [status, setStatus] = useState("");
@@ -118,19 +122,25 @@ export default function StudioServices({ listings, gpuRates }: { listings: GpuLi
     <div className={styles.servicePairSection}>
       <div className={styles.wrap}>
         <div className={styles.servicePair}>
-          <section id="cloud" className={styles.cloudCard}>
+          <section id="cloud" className={`${styles.serviceCard} ${styles.cloudCard}`}>
+            <Image className={styles.serviceImage} src="/cloud-rack.jpg" width={1200} height={800} sizes="(min-width: 760px) 48vw, 95vw" alt="A server rack holding a network switch, GPU servers and storage" />
+            <div className={styles.serviceBody}>
             <h2>{serviceNames.cloud}</h2>
             <p>Find GPU capacity, deploy open-weight models or connect to a managed model API.</p>
             <ul className={styles.toolBrands} aria-label="Example cloud providers and infrastructure tools" role="list">
-              <li><Image src="/cloud-runpod.svg" width={419} height={93} alt="Runpod" unoptimized /></li>
+              <li><Link href="/market-data"><Image src="/cloud-runpod.svg" width={419} height={93} alt="Runpod" unoptimized /></Link></li>
+              {neoclouds.map(name => <li key={name}><Link href="/market-data">{name}</Link></li>)}
               <li><Image src="/cloud-kubernetes.svg" width={447} height={116} alt="Kubernetes" unoptimized /></li>
               <li>Amazon Web Services</li>
               <li>Microsoft Azure</li>
               <li>Google Cloud</li>
-              <li>Lambda</li>
             </ul>
+            <Link className={styles.plannerResultLink} href="/market-data">Compare neocloud GPU prices, updated daily →</Link>
+            </div>
           </section>
-          <section id="ai-tools" className={styles.toolsCard}>
+          <section id="ai-tools" className={`${styles.serviceCard} ${styles.toolsCard}`}>
+            <Image className={styles.serviceImage} src="/studio-workflow.jpg" width={1200} height={800} sizes="(min-width: 760px) 48vw, 95vw" alt="A stack of documents feeding through a small control box to a finished page marked with a check" />
+            <div className={styles.serviceBody}>
             <h2>{serviceNames.tools}</h2>
             <p>Set up assistants and automations that work in the apps your team already uses.</p>
             <ul className={styles.toolBrands} aria-label="Examples of tools we configure" role="list">
@@ -146,6 +156,7 @@ export default function StudioServices({ listings, gpuRates }: { listings: GpuLi
               <li>Microsoft Copilot Studio</li>
               <li>Microsoft Foundry</li>
             </ul>
+            </div>
           </section>
         </div>
       </div>
