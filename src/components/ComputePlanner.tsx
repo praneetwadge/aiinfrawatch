@@ -123,15 +123,15 @@ function PricingTable({ title, groups }: { title: string; groups: PriceGroup[] }
   );
 }
 
-function gpuRow(gpu: PlannerGpuRate, value?: string, unit = "per GPU-hour"): PriceRow {
+function gpuRow(gpu: PlannerGpuRate, value?: string, unit = "per instance-hour"): PriceRow {
   return {
     name: gpu.name,
-    detail: <>{gpu.provider} · {gpu.memory} GB · on-demand{gpu.rateCardAsOf && ` · rate card ${gpu.rateCardAsOf}`}</>,
-    value: value ?? money.format(gpu.rate), unit,
+    detail: <>{gpu.provider} · {gpu.gpuCount} GPU{gpu.gpuCount === 1 ? "" : "s"}/instance · {gpu.memory} GB per GPU{gpu.rateCardAsOf && ` · rate card ${gpu.rateCardAsOf}`}</>,
+    value: value ?? money.format(gpu.instanceRate), unit,
   };
 }
 
-const cheapest = (rates: PlannerGpuRate[]) => [...rates].sort((a, b) => a.rate - b.rate)[0];
+const cheapest = (rates: PlannerGpuRate[]) => [...rates].sort((a, b) => a.instanceRate - b.instanceRate)[0];
 
 function MarketLink() {
   return <Link className={styles.plannerResultLink} href="/market-data" target="_blank" rel="noopener noreferrer">View all GPU prices ↗</Link>;
@@ -338,7 +338,7 @@ function BatchWorkload({ training, gpuRates, questions }: { training: boolean; g
 
   const jobs = Number(count);
   const totalHours = jobs * Number(minutes) / 60;
-  const monthly = gpu && Number.isSafeInteger(jobs) && jobs > 0 && Number.isFinite(totalHours) && totalHours > 0 ? totalHours * gpu.rate : null;
+  const monthly = gpu && Number.isSafeInteger(jobs) && jobs > 0 && Number.isFinite(totalHours) && totalHours > 0 ? totalHours * gpu.instanceRate : null;
   const estimate = monthly != null ? formatCost(monthly) : null;
   const measuredRow = gpu && estimate ? gpuRow(gpu, estimate, "estimated compute per month") : null;
   const rentalRows = gpuRates.filter(option => option.memory >= 24).map(option => option === gpu && measuredRow ? measuredRow : gpuRow(option));
@@ -363,7 +363,7 @@ function BatchWorkload({ training, gpuRates, questions }: { training: boolean; g
         <div className={styles.plannerExtra}>
           <label className={styles.plannerField}>GPU used in your test
             <select value={gpu?.name} onChange={event => { setGpuName(event.target.value); setMinutes(""); }}>
-              {gpuRates.map(option => <option key={option.name} value={option.name}>{option.name}</option>)}
+              {gpuRates.map(option => <option key={option.name} value={option.name}>{option.name}{option.gpuCount > 1 ? ` (${option.gpuCount} GPUs/instance)` : ""}</option>)}
             </select>
           </label>
           <label className={styles.plannerField}>{countLabel}
@@ -373,14 +373,14 @@ function BatchWorkload({ training, gpuRates, questions }: { training: boolean; g
             <input type="number" min="0" step="any" inputMode="decimal" value={minutes} onChange={event => setMinutes(event.target.value)} />
           </label>
         </div>
-        <p className={styles.note}>Use a measured runtime from the same GPU and job settings. Storage and transfers are separate.</p>
+        <p className={styles.note}>Use a measured runtime from the same GPU and job settings. The estimate covers one full instance. Storage and transfers are separate.</p>
       </details>}
     </div>
     <div className={styles.plannerOutput}>
       <Recommendation service={local ? "workstation" : "cloud"} title={local ? "Performance workstation" : "On-demand GPU rental"}
         choices={[`${loads[load]} · Deadline: ${deadlines[deadline]}`, estimate && gpu && `${count} ${training ? "runs" : "frames"}/month at ${minutes} min each on ${gpu.name}`].filter(Boolean).join(" · ")}
-        value={local ? workstationBudgets.Performance.label : estimate ?? (gpu ? `${money.format(gpu.rate)}/hr` : "Quote")}
-        unit={local ? "Upfront budget" : estimate ? "Estimated compute per month" : gpu ? `${gpu.name} on-demand` : "After sizing"}
+        value={local ? workstationBudgets.Performance.label : estimate ?? (gpu ? `${money.format(gpu.instanceRate)}/hr` : "Quote")}
+        unit={local ? "Upfront budget" : estimate ? "Estimated compute per month" : gpu ? `${gpu.name} instance` : "After sizing"}
         budget={local}
         visual={local ? <WorkstationVisual tier="Performance" /> :
           <FlowVisual type="cloud" steps={[training ? "Training run" : "Render queue", gpu?.name ?? "Cloud GPU", "Results"]} />}>
@@ -464,8 +464,8 @@ function OpenModelWorkload({ startOnsite, gpuRates, questions }: { startOnsite: 
       <Recommendation service={local ? "workstation" : "cloud"}
         title={local ? `${tier} workstation` : "On-demand GPU rental"}
         choices={[`${parameters}B at ${precision}-bit`, usageLabels[usage], onsite && "On-site required"].filter(Boolean).join(" · ")}
-        value={local ? budget.label : rental ? `${money.format(rental.rate)}/hr` : "Quote"}
-        unit={local ? (budget.low ? "Upfront budget" : undefined) : rental ? `${rental.name} on-demand` : "Multi-GPU sizing"}
+        value={local ? budget.label : rental ? `${money.format(rental.instanceRate)}/hr` : "Quote"}
+        unit={local ? (budget.low ? "Upfront budget" : undefined) : rental ? `${rental.name} instance` : "Multi-GPU sizing"}
         budget={local}
         visual={local ? <WorkstationVisual tier={tier} /> :
           <FlowVisual type="cloud" steps={["Open-weight model", "Rented GPU", "Responses"]} />}>
